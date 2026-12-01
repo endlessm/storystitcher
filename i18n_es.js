@@ -397,3 +397,7 @@ TBi18n.add({ /* village tooltips */
   "Hold every new game until a facilitator lets it in": "Retén cada juego nuevo hasta que un facilitador lo deje pasar",
   "Let this game into the village": "Deja entrar este juego en la aldea",
 });
+TBi18n.add({ /* the Send button now says Gallery */
+  "to Gallery": "a la galería",
+  "Teams press “Send to Gallery” and their game appears here.": "Los equipos pulsan «Enviar a la galería» y su juego aparece aquí.",
+});
