@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The StoryStitcher village</title>
+<title>The StoryStitcher Village</title>
 <link rel="icon" type="image/svg+xml" href="icons/spool-village.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/spool-village.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -65,6 +65,20 @@ main{padding:6px max(3vw,16px) 40px}
 #fullbar small{color:#d4edc2;font-weight:700;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #fullbar button{border:0;background:#fff;color:var(--ink);border-radius:12px;padding:8px 16px;font:600 17px Fredoka;min-height:44px;flex:none;white-space:nowrap}
 #fullbar button.rm{background:transparent;color:#f5b18f;border:2px solid rgba(245,177,143,.6)}
+.wsHead{grid-column:1/-1;display:flex;align-items:baseline;gap:12px;margin:14px 0 -4px;padding-bottom:6px;border-bottom:3px solid #e6f2f4}
+.wsHead:first-child{margin-top:0}
+.wsHead b{font:600 clamp(20px,1.8vw,28px) Fredoka;color:#485884}.wsHead span{font:700 15px Nunito;color:var(--muted)}
+#mWs{position:fixed;inset:0;z-index:60;background:rgba(22,28,46,.6);display:none;place-items:center;padding:16px}
+#mWs.on{display:grid}
+#mWs .box{background:#fff;border-radius:18px;padding:22px 24px;width:min(460px,100%);box-shadow:0 20px 50px rgba(0,0,0,.3);border-top:6px solid #4697ac}
+#mWs h2{font:600 24px Fredoka;margin:0 0 6px;color:var(--ink)}
+#mWs p{margin:0 0 14px;color:#5b6170;font-weight:700}
+#mWs label{display:block;font-weight:800;margin-bottom:6px}
+#mWs input{width:100%;border:2px solid #e6e6e6;border-radius:12px;padding:10px 12px;font:700 17px Nunito}
+#mWs .err{color:#924159;font-weight:800;min-height:22px;margin-top:6px}
+#mWs .row{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+#mWs .row button{border:2px solid #e6e6e6;background:#fff;color:var(--ink);border-radius:12px;padding:8px 16px;font:600 16px Fredoka;min-height:44px}
+#mWs .row button.go{background:#485884;border-color:#485884;color:#fff}
 .hint{position:absolute;right:16px;bottom:12px;color:#d4edc2;font:600 14px Fredoka;opacity:.85}
 .langsw{display:inline-flex;border:2px solid var(--line,#e6e6e6);border-radius:10px;overflow:hidden;flex-shrink:0;background:#fff}
 .langsw button{border:0;background:transparent;font:800 13px Nunito,system-ui,sans-serif;padding:0 10px;min-height:44px;min-width:40px;color:#5b6170;cursor:pointer}
@@ -107,14 +121,14 @@ main{padding:6px max(3vw,16px) 40px}
 <body>
 <div class="weave" aria-hidden="true"><span style="background:#4697ac"></span><span style="background:#43b566"></span><span style="background:#846ec1"></span><span style="background:#e76161"></span><span style="background:#e5d550"></span></div>
 <header>
-  <div><h1>Everyone belongs here</h1><div class="sub" id="sub">The StoryStitcher village</div></div>
+  <div><h1>Everyone Belongs Here</h1><div class="sub" id="sub">The StoryStitcher Village</div></div>
   <span class="sp"></span>
   <span class="count" id="count">0 games</span>
-  <div class="ctl"><span class="langsw" data-lang-toggle></span><button id="fSession" class="on">This workshop</button><button id="fAll">All day</button><button id="bNew" title="Start counting a new workshop from now">New workshop</button><button id="bRev" title="Games waiting for a facilitator check">Checks</button><button id="bFs">Full screen</button></div>
+  <div class="ctl"><span class="langsw" data-lang-toggle></span><button id="fSession" class="on">This Workshop</button><button id="fAll">All Day</button><button id="bNew" title="Start a new workshop from now, with its own section in All Day">New Workshop</button><button id="bRev" title="Games waiting for a facilitator check">Checks</button><button id="bFs">Full Screen</button></div>
 </header>
 <div class="banner" id="banner"></div>
 <main><div id="grid"><div class="empty" id="empty">Waiting for the first game…<small>Teams press “Send to Gallery” and their game appears here.</small></div></div></main>
-<div id="full"><div id="fullbar"><div><b id="fullTitle" class="no-i18n"></b><small id="fullTeam" class="no-i18n"></small></div><span class="sp"></span><button id="fullRemove" class="rm">Remove</button><button id="fullBack">Back to the village</button></div><canvas id="fullcv" tabindex="0"></canvas><div class="hint">Arrow keys or WASD to move · Shift to run · Space to repel · Esc to go back</div></div>
+<div id="full"><div id="fullbar"><div><b id="fullTitle" class="no-i18n"></b><small id="fullTeam" class="no-i18n"></small></div><span class="sp"></span><button id="fullRemove" class="rm">Remove</button><button id="fullBack">Back to the Village</button></div><canvas id="fullcv" tabindex="0"></canvas><div class="hint">Arrow keys or WASD to move · Shift to run · Space to repel · Esc to go back</div></div>
 <div id="mDel" role="dialog" aria-modal="true" aria-labelledby="mDelT"><div class="box">
   <h2 id="mDelT">Remove this game?</h2>
   <p id="mDelWhat"></p>
@@ -123,11 +137,19 @@ main{padding:6px max(3vw,16px) 40px}
   <div class="err" id="mDelErr" role="alert"></div>
   <div class="row"><button id="mDelNo">Cancel</button><button id="mDelGo" class="go">Remove</button></div>
 </div></div>
+<div id="mWs" role="dialog" aria-modal="true" aria-labelledby="mWsT"><div class="box">
+  <h2 id="mWsT">Start a new workshop</h2>
+  <p>This Workshop will show only the games sent from now on. All Day keeps every workshop in its own section.</p>
+  <label for="wsLabel">Workshop name</label>
+  <input id="wsLabel" type="text" maxlength="40" autocomplete="off" placeholder="For example: Tuesday morning, Group B">
+  <div class="err" id="wsErr" role="alert"></div>
+  <div class="row"><button id="wsNo">Cancel</button><button id="wsGo" class="go">Start</button></div>
+</div></div>
 <div id="mRev" role="dialog" aria-modal="true" aria-labelledby="mRevT"><div class="box">
   <h2 id="mRevT">Games waiting for a check</h2>
-  <p>These stay off the village until a facilitator lets them in. Press a picture to play it first.</p>
+  <p>These stay off the Village until a facilitator lets them in. Press a picture to play it first.</p>
   <div id="revLock"><label for="revPin"><b>Facilitator PIN</b></label><input id="revPin" type="password" autocomplete="off"><button id="revUnlock">Unlock</button><span class="err" id="revErr" role="alert"></span></div>
-  <label class="holdall"><input type="checkbox" id="revAll"> Check every new game before it shows in the village</label>
+  <label class="holdall"><input type="checkbox" id="revAll"> Check every new game before it shows in the Village</label>
   <div id="revList"></div><div id="revEmpty">Nothing waiting. Games whose words are on the check list show up here.</div>
   <div class="foot"><button class="close" id="revClose">Close</button></div>
 </div></div>

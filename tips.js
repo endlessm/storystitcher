@@ -164,16 +164,19 @@
     // the village
     ["#fSession", "Show the games from this workshop"],
     ["#fAll", "Show every game sent today"],
-    ["#bFs", "Fill the screen with the village"],
+    ["#bFs", "Fill the screen with the Village"],
     [".card .play", "Play this game full screen"],
-    ["#fullBack", "Go back to the village (Esc)"],
-    ["#fullRemove", "Remove this game from the village (facilitators)"],
+    ["#fullBack", "Go back to the Village (Esc)"],
+    ["#fullRemove", "Remove this game from the Village (facilitators)"],
     ["#mDelPin, #revPin", "The facilitator PIN"],
     ["#mDelNo, #revClose", "Close without changing anything"],
-    ["#mDelGo", "Remove this game from every screen"],
+    ["#mDelGo", "Remove this game from the Village"],
     ["#revUnlock", "Unlock the facilitator checks"],
     ["#revAll", "Hold every new game until a facilitator lets it in"],
-    [".review .ok", "Let this game into the village"],
+    ["#wsLabel", "A name for this workshop, shown as its heading in All Day"],
+    ["#wsGo", "Start the new workshop"],
+    ["#wsNo", "Close without starting a workshop"],
+    [".review .ok", "Let this game into the Village"],
   ];
   // the rules, most specific first so a general one never wins over a specific one
   function apply(root) {

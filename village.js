@@ -8,8 +8,22 @@
   const seenIds = new Set();
   let since = 0, filter = "session", full = null, fullG = null, holdAll = false;
   try { since = +localStorage.getItem("tbv_since") || 0; } catch (e) { }
+  // Workshops: each "New Workshop" starts one, with a name, and All Day shows each in its own section (kept on this screen).
+  let shops = []; try { shops = JSON.parse(localStorage.getItem("tbv_workshops") || "[]") || []; } catch (e) { }
+  if (!shops.length && since) shops = [{ label: "", start: since }]; /* a workshop started before they had names */
+  const saveShops = () => { try { localStorage.setItem("tbv_workshops", JSON.stringify(shops)); localStorage.setItem("tbv_since", String(since)); } catch (e) { } };
+  // Games a facilitator removed while the Village script couldn't delete files: kept off this screen.
+  let hidden = new Set(); try { hidden = new Set(JSON.parse(localStorage.getItem("tbv_hidden") || "[]")); } catch (e) { }
+  const hideHere = (id) => { hidden.add(id); try { localStorage.setItem("tbv_hidden", JSON.stringify([...hidden])); } catch (e) { } };
+  // The facilitator PIN, checked here as well as by the script. Only its fingerprint is in this file, not the PIN.
+  const PIN_HASH = "c49eb6bbc8b52fd28e99d42a7f29a3bd0c0f6bdf707fce1d10c6ccacc2e281d6";
+  async function pinOk(pin) {
+    try { const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(pin).trim())); return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("") === PIN_HASH; }
+    catch (e) { return false; }
+  }
+  const scriptSays = (o, fallback) => (o && o.error === "Unknown request." ? "The Village script can't do this yet. Ask whoever runs it to update it." : (o && o.error) || fallback);
   const tr = (s, v) => (window.TBi18n ? window.TBi18n.t(s, v) : String(s).replace(/\{(\w+)\}/g, (m, k) => (v && v[k] != null ? v[k] : m)));
-  if (C.event) $("sub").textContent = "The StoryStitcher village · " + C.event;
+  if (C.event) $("sub").textContent = "The StoryStitcher Village · " + C.event;
   const keyOf = (team, title) => (String(team || "").trim() + "|" + String(title || "").trim()).toLowerCase();
   const voted = (k) => { try { return localStorage.getItem("tbv_vote_" + k) === "1"; } catch (e) { return false; } };
   function fromHTML(html) { const m = /<script type="application\/json" id="tb-game">([\s\S]*?)<\/script>/.exec(html); if (!m) return null; try { return JSON.parse(m[1]); } catch (e) { return null; } }
@@ -27,10 +41,10 @@
     const meta = document.createElement("div"); meta.className = "meta";
     const t = document.createElement("div"); t.className = "t"; const b = document.createElement("b"); b.textContent = g.title || tr("Untitled game"); if (g.title) b.className = "no-i18n"; /* teams' own titles and names stay as written */ const s = document.createElement("small"); s.textContent = tr("by {team}", { team: g.team || tr("a team") }); s.className = "no-i18n"; t.append(b, s);
     const h = document.createElement("button"); h.className = "heart" + (voted(g.vkey) ? " done" : ""); h.title = "Give this game a heart"; h.onclick = () => vote(g, h); g.heartEl = h; syncHeart(g);
-    const x = document.createElement("button"); x.className = "del"; x.title = "Remove from the village (facilitators)"; x.setAttribute("aria-label", "Remove " + (g.title || "this game") + " from the village"); x.innerHTML = TRASH; x.onclick = () => askRemove(g);
+    const x = document.createElement("button"); x.className = "del"; x.title = "Remove from the Village (facilitators)"; x.setAttribute("aria-label", "Remove " + (g.title || "this game") + " from the Village"); x.innerHTML = TRASH; x.onclick = () => askRemove(g);
     meta.append(t, h, x); d.appendChild(meta);
     const rv = document.createElement("div"); rv.className = "review"; const why = document.createElement("div"); why.className = "why"; g.whyEl = why;
-    const ok = document.createElement("button"); ok.className = "ok"; ok.textContent = "Show in the village"; ok.onclick = () => approve(g, ok); rv.append(why, ok); d.appendChild(rv); syncWhy(g);
+    const ok = document.createElement("button"); ok.className = "ok"; ok.textContent = "Show in the Village"; ok.onclick = () => approve(g, ok); rv.append(why, ok); d.appendChild(rv); syncWhy(g);
     if (fresh) { const n = document.createElement("div"); n.className = "new"; n.textContent = "New!"; d.appendChild(n); setTimeout(() => n.remove(), 60000); }
     g.card = d; g.canvas = cv; return d;
   }
@@ -43,13 +57,27 @@
   }
   function render() {
     const grid = $("grid"), list = [...games.values()].filter((g) => g.pkg && !g.held && (filter === "all" || g.created >= since)).sort((a, b) => b.created - a.created);
-    $("count").textContent = list.length + (list.length === 1 ? " game" : " games");
-    const want = new Set(list.map((g) => g.card));
-    for (const el of [...grid.querySelectorAll(".card")]) if (!want.has(el)) { el.remove(); }
-    list.forEach((g, i) => { if (grid.children[i] !== g.card) grid.insertBefore(g.card, grid.children[i] || null); });
+    const n = (k) => tr(k === 1 ? "{n} game" : "{n} games", { n: k }), cur = shops[shops.length - 1];
+    $("count").textContent = (filter === "session" && cur && cur.label ? cur.label + " · " : "") + n(list.length);
+    let nodes = list.map((g) => g.card);
+    if (filter === "all" && shops.length) { /* All Day: the newest workshop first, each with its own heading */
+      nodes = []; const ends = shops.map((w, i) => (shops[i + 1] ? shops[i + 1].start : Infinity));
+      for (let i = shops.length - 1; i >= 0; i--) { const mine = list.filter((g) => g.created >= shops[i].start && g.created < ends[i]); nodes.push(head(shops[i], mine.length), ...mine.map((g) => g.card)); }
+      const early = list.filter((g) => g.created < shops[0].start); if (early.length) nodes.push(head(null, early.length), ...early.map((g) => g.card));
+    }
+    const want = new Set(nodes);
+    for (const el of [...grid.querySelectorAll(".card, .wsHead")]) if (!want.has(el)) { el.remove(); }
+    nodes.forEach((el, i) => { if (grid.children[i] !== el) grid.insertBefore(el, grid.children[i] || null); });
     $("empty").style.display = list.length ? "none" : "";
     if (!list.length && !grid.contains($("empty"))) grid.appendChild($("empty"));
     renderReview();
+  }
+  const heads = new Map();
+  function head(w, count) {
+    const k = w ? w.start : 0; let d = heads.get(k);
+    if (!d) { d = document.createElement("div"); d.className = "wsHead"; const b = document.createElement("b"), s = document.createElement("span"); d.append(b, s); heads.set(k, d); }
+    const b = d.firstChild; if (w && w.label) { b.textContent = w.label; b.className = "no-i18n"; } else { b.className = ""; b.textContent = w ? tr("Workshop from {time}", { time: new Date(w.start).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }) : tr("Before the first workshop"); }
+    d.lastChild.textContent = tr(count === 1 ? "{n} game" : "{n} games", { n: count }); return d;
   }
   function renderReview() {
     const box = $("revList"), held = [...games.values()].filter((g) => g.pkg && g.held).sort((a, b) => a.created - b.created);
@@ -60,7 +88,7 @@
     $("revAll").checked = holdAll;
   }
   async function addGame(meta, html, fresh) {
-    const pkg = fromHTML(html); if (!pkg) return;
+    if (hidden.has(meta.id)) return; const pkg = fromHTML(html); if (!pkg) return;
     /* a game is known by its own id, so two teams' games never replace each other even with the same names; a newer copy of the same game does */
     const key = pkg.gid ? "g:" + pkg.gid : keyOf(meta.team || pkg.team, meta.title || pkg.title), old = games.get(key);
     if (old && old.created > meta.created) return; /* we already have a newer copy of this game */
@@ -79,22 +107,27 @@
   let pending = null, pinMem = "";
   try { pinMem = sessionStorage.getItem("tbv_pin") || ""; } catch (e) { }
   function askRemove(g) {
-    pending = g; $("mDelWhat").textContent = "“" + (g.title || "Untitled game") + "” by " + (g.team || "a team") + " will disappear from every screen. The file goes to the Drive bin, so it can be brought back.";
-    $("mDelPin").value = pinMem; $("mDelErr").textContent = ""; $("mDel").classList.add("on"); (pinMem ? $("mDelGo") : $("mDelPin")).focus();
+    pending = g; $("mDelWhat").textContent = "“" + (g.title || "Untitled game") + "” by " + (g.team || "a team") + " will disappear from the Village. The file goes to the Drive bin, so it can be brought back.";
+    $("mDelPin").value = ""; $("mDelErr").textContent = ""; $("mDel").classList.add("on"); $("mDelPin").focus(); /* the PIN is typed every time */
   }
   function closeRemove() { pending = null; $("mDel").classList.remove("on"); }
   async function doRemove() {
     const g = pending; if (!g) return; const pin = $("mDelPin").value.trim();
-    if (!LIVE) { closeRemove(); dropGame(g); return; } /* sample games only live on this screen */
     if (!pin) { $("mDelErr").textContent = "Type the facilitator PIN."; $("mDelPin").focus(); return; }
+    if (!(await pinOk(pin))) { $("mDelErr").textContent = "That PIN isn't right."; $("mDelPin").select(); return; }
+    if (!LIVE) { closeRemove(); dropGame(g); return; } /* sample games only live on this screen */
     $("mDelGo").disabled = true; $("mDelErr").textContent = "Removing…";
     try {
       const r = await fetch(C.endpoint, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "delete", code: C.code || "", pin, id: g.id }) });
       const o = await r.json();
       if (o && o.ok) { unlocked(pin); closeRemove(); dropGame(g); }
-      else if (o && o.error === "wrong-pin") { pinMem = ""; $("mDelErr").textContent = "That PIN isn't right."; $("mDelPin").select(); }
+      else if (o && o.error === "wrong-pin") { $("mDelErr").textContent = "The Village script has a different PIN. Ask whoever runs it to set it to the facilitator PIN."; }
+      else if (o && o.error === "Unknown request.") { /* the script can't delete files yet: keep it off this screen */
+        unlocked(pin); closeRemove(); hideHere(g.id); dropGame(g);
+        $("banner").textContent = "Removed from this screen. The Village script can't delete files yet, so it stays in the Drive folder and on other screens."; $("banner").classList.add("on"); setTimeout(() => $("banner").classList.remove("on"), 9000);
+      }
       else $("mDelErr").textContent = (o && o.error) || "Couldn't remove it. Try again.";
-    } catch (e) { $("mDelErr").textContent = "Can't reach the village folder. Check the connection and try again."; }
+    } catch (e) { $("mDelErr").textContent = "Can't reach the Village folder. Check the connection and try again."; }
     $("mDelGo").disabled = false;
   }
   $("mDelNo").onclick = closeRemove; $("mDelGo").onclick = doRemove;
@@ -107,24 +140,22 @@
   function openReview() { if (pinMem) unlocked(pinMem); else lockReview(); renderReview(); $("mRev").classList.add("on"); if (!pinMem) $("revPin").focus(); }
   async function unlock() {
     const pin = $("revPin").value.trim(); if (!pin) { $("revErr").textContent = "Type the facilitator PIN."; return; }
-    if (!LIVE) return unlocked(pin);
-    $("revErr").textContent = "Checking…";
-    try { const o = await post({ action: "pin", pin }); if (o && o.ok) unlocked(pin); else lockReview("That PIN isn't right."); } catch (e) { $("revErr").textContent = "Can't reach the village folder right now."; }
+    if (await pinOk(pin)) unlocked(pin); else lockReview("That PIN isn't right.");
   }
   async function approve(g, btn) {
     if (!pinMem) { openReview(); return; }
     if (!LIVE) { g.held = false; render(); return; }
     btn.disabled = true; btn.textContent = "Letting it in…";
-    try { const o = await post({ action: "approve", pin: pinMem, id: g.id }); if (o && o.ok) { g.held = false; render(); } else if (o && o.error === "wrong-pin") lockReview("That PIN isn't right."); else alertRev((o && o.error) || "Couldn't do that. Try again."); }
-    catch (e) { alertRev("Can't reach the village folder right now."); }
-    btn.disabled = false; btn.textContent = "Show in the village";
+    try { const o = await post({ action: "approve", pin: pinMem, id: g.id }); if (o && o.ok) { g.held = false; render(); } else if (o && o.error === "wrong-pin") lockReview("That PIN isn't right."); else alertRev(scriptSays(o, "Couldn't do that. Try again.")); }
+    catch (e) { alertRev("Can't reach the Village folder right now."); }
+    btn.disabled = false; btn.textContent = "Show in the Village";
   }
   function alertRev(msg) { $("revLock").style.display = ""; $("revErr").textContent = msg; }
   $("revAll").onchange = async (e) => {
     const on = e.target.checked; if (!pinMem) { e.target.checked = holdAll; return; }
     if (!LIVE) { holdAll = on; renderReview(); return; }
-    try { const o = await post({ action: "holdall", pin: pinMem, on }); if (o && o.ok) { holdAll = !!o.holdAll; renderReview(); } else { e.target.checked = holdAll; if (o && o.error === "wrong-pin") lockReview("That PIN isn't right."); } }
-    catch (err) { e.target.checked = holdAll; alertRev("Can't reach the village folder right now."); }
+    try { const o = await post({ action: "holdall", pin: pinMem, on }); if (o && o.ok) { holdAll = !!o.holdAll; renderReview(); } else { e.target.checked = holdAll; if (o && o.error === "wrong-pin") lockReview("That PIN isn't right."); else alertRev(scriptSays(o, "Couldn't do that. Try again.")); } }
+    catch (err) { e.target.checked = holdAll; alertRev("Can't reach the Village folder right now."); }
   };
   $("bRev").onclick = openReview; $("revClose").onclick = () => $("mRev").classList.remove("on"); $("revUnlock").onclick = unlock;
   $("revPin").addEventListener("keydown", (e) => { if (e.key === "Enter") unlock(); });
@@ -139,7 +170,7 @@
       /* a game removed on any screen (or from the Drive folder) leaves every screen */
       const live = new Set(out.games.map((m) => m.id));
       for (const g of [...games.values()]) if (g.id && !live.has(g.id)) dropGame(g);
-      const fresh = out.games.filter((m) => !seenIds.has(m.id)).sort((a, b) => a.created - b.created);
+      const fresh = out.games.filter((m) => !seenIds.has(m.id) && !hidden.has(m.id)).sort((a, b) => a.created - b.created);
       holdAll = !!out.holdAll; let moved = false;
       for (const m of out.games) { const g = [...games.values()].find((x) => x.id === m.id); if (!g) continue;
         if (m.votes != null && m.votes !== g.votes) { g.votes = Math.max(g.votes, m.votes); syncHeart(g); }
@@ -150,7 +181,7 @@
         try { const r = await api({ action: "get", id: m.id }); if (r && r.ok) await addGame(m, r.html, !first); } catch (e) { seenIds.delete(m.id); }
       }
       first = false;
-    } catch (e) { $("banner").textContent = "Can't reach the village folder right now. Games will appear when the connection comes back."; $("banner").classList.add("on"); }
+    } catch (e) { $("banner").textContent = "Can't reach the Village folder right now. Games will appear when the connection comes back."; $("banner").classList.add("on"); }
     busy = false;
   }
   // ---------- sample games, when sending isn't switched on yet ----------
@@ -172,11 +203,19 @@
   function closeFull() { if (!full) return; full.stop(); full = null; fullG = null; $("full").classList.remove("on"); for (const x of games.values()) if (x.engine) x.engine.pause(false); }
   $("fullBack").onclick = closeFull;
   $("fullRemove").onclick = () => { if (fullG) askRemove(fullG); };
-  addEventListener("keydown", (e) => { if (e.key === "Escape") { if ($("mDel").classList.contains("on")) closeRemove(); else if (full) closeFull(); else $("mRev").classList.remove("on"); } });
+  addEventListener("keydown", (e) => { if (e.key === "Escape") { if ($("mWs").classList.contains("on")) closeWs(); else if ($("mDel").classList.contains("on")) closeRemove(); else if (full) closeFull(); else $("mRev").classList.remove("on"); } });
   // ---------- controls ----------
   const setFilter = (f) => { filter = f; $("fSession").classList.toggle("on", f === "session"); $("fAll").classList.toggle("on", f === "all"); render(); };
   $("fSession").onclick = () => setFilter("session"); $("fAll").onclick = () => setFilter("all");
-  $("bNew").onclick = () => { since = Date.now(); try { localStorage.setItem("tbv_since", String(since)); } catch (e) { } setFilter("session"); };
+  $("bNew").onclick = () => { $("wsLabel").value = ""; $("wsErr").textContent = ""; $("mWs").classList.add("on"); $("wsLabel").focus(); };
+  const closeWs = () => $("mWs").classList.remove("on");
+  function startShop() {
+    const label = $("wsLabel").value.trim(); if (!label) { $("wsErr").textContent = "Give the workshop a name."; $("wsLabel").focus(); return; }
+    since = Date.now(); shops.push({ label, start: since }); saveShops(); closeWs(); setFilter("session");
+  }
+  $("wsGo").onclick = startShop; $("wsNo").onclick = closeWs;
+  $("wsLabel").addEventListener("keydown", (e) => { if (e.key === "Enter") startShop(); });
+  $("mWs").addEventListener("click", (e) => { if (e.target === $("mWs")) closeWs(); });
   $("bFs").onclick = () => { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); } catch (e) { } };
   renderReview();
   if (LIVE) { poll(); setInterval(poll, POLL); } else samples();
