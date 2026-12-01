@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The StoryStitcher village</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a festival wall on a projector: big, warm, celebratory, readable from the back of the room.
+   IDEA: Fray's End at dusk, every team's game a lit window in the village.
+   PICTURE: the live grid of moving mini-games is the whole page.
+   COLOUR and TYPE: deep Threadbare teal night, cream cards, canary for new arrivals, raspberry hearts; Fredoka throughout.
+   LAYOUT: a slim title band, then the grid filling the screen; one click opens a game full screen. */
+:root{--night:#ffffff;--night2:#ffffff;--teal:#4697ac;--cream:#ffffff;--ink:#161c2e;--muted:#485884;--canary:#e5d550;--rasp:#e76161}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;min-height:100%;background:#fff;color:var(--ink);font:16px/1.4 Nunito,system-ui,sans-serif}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--canary);outline-offset:3px}
+header{display:flex;align-items:center;gap:18px;padding:18px max(3vw,16px) 10px;flex-wrap:wrap}
+.weave{display:grid;grid-template-columns:repeat(5,1fr);height:8px}
+h1{font:600 clamp(30px,3.4vw,52px)/1.05 Fredoka;margin:0;text-wrap:balance;color:#485884}
+h1 em{font-style:normal;color:inherit}
+.sub{font:600 clamp(14px,1.2vw,19px) Fredoka;color:var(--muted);margin-top:4px}
+.sp{flex:1}
+.count{font:600 clamp(18px,1.6vw,26px) Fredoka;background:#e6f2f4;color:#485884;border-radius:14px;padding:8px 16px;white-space:nowrap}
+.ctl{display:flex;gap:6px;flex-wrap:wrap}
+.ctl button{border:2px solid #e6e6e6;background:#fff;color:var(--ink);border-radius:12px;padding:8px 14px;font:600 15px Fredoka;min-height:44px}
+.ctl button.on{background:#485884;color:#fff;border-color:#485884}
+.banner{margin:0 max(3vw,16px) 8px;background:#fdfbe6;border:2px solid #f0e6a8;color:#6b5a2e;border-radius:12px;padding:8px 14px;font-weight:700;display:none}
+.banner.on{display:block}
+main{padding:6px max(3vw,16px) 40px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:18px}
+.card{background:var(--cream);color:var(--ink);border-radius:18px;overflow:hidden;border:1px solid #e6e6e6;box-shadow:0 6px 18px rgba(22,28,46,.08);position:relative;display:flex;flex-direction:column;border:0;padding:0;text-align:left;transition:transform .2s}
+.card:hover{transform:translateY(-3px)}
+.card canvas{display:block;width:100%;aspect-ratio:1536/896;background:#161c2e;image-rendering:pixelated}
+.card .meta{display:flex;align-items:center;gap:10px;padding:10px 12px 12px}
+.card .t{flex:1;min-width:0}
+.card .meta{border-top:4px solid #4697ac}.card:nth-child(5n+2) .meta{border-top-color:#43b566}.card:nth-child(5n+3) .meta{border-top-color:#846ec1}.card:nth-child(5n+4) .meta{border-top-color:#e76161}.card:nth-child(5n+5) .meta{border-top-color:#e5d550}
+.card b{display:block;font:600 19px/1.15 Fredoka;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card small{color:var(--muted);font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.heart{border:2px solid #f2b5b5;background:#fff;color:var(--rasp);border-radius:12px;min-width:64px;height:44px;font:700 17px Fredoka;display:flex;align-items:center;justify-content:center;gap:6px;flex:none}
+.heart.done{background:var(--rasp);border-color:var(--rasp);color:#fff}
+.play{position:absolute;inset:0 0 auto 0;aspect-ratio:1536/896;background:transparent;border:0;padding:0}
+.play span{position:absolute;right:10px;bottom:10px;background:rgba(18,59,71,.85);color:#fff;font:600 15px Fredoka;border-radius:10px;padding:5px 11px;opacity:0;transition:opacity .2s}
+.card:hover .play span,.play:focus-visible span{opacity:1}
+.new{position:absolute;left:10px;top:10px;background:var(--canary);color:var(--ink);font:700 14px Fredoka;border-radius:10px;padding:4px 10px;box-shadow:0 3px 0 #a5895d;pointer-events:none}
+.card.arrive{animation:arrive 1.1s ease-out}
+@keyframes arrive{0%{transform:scale(.6);opacity:0;box-shadow:0 0 0 0 rgba(229,213,80,.9)}60%{transform:scale(1.04);opacity:1;box-shadow:0 0 0 18px rgba(229,213,80,0)}100%{transform:scale(1)}}
+.empty{grid-column:1/-1;text-align:center;padding:12vh 20px;color:var(--ink);font:600 clamp(20px,2vw,30px) Fredoka}
+.empty small{display:block;font:700 16px Nunito;color:var(--muted);margin-top:10px}
+#full{position:fixed;inset:0;z-index:20;background:#161c2e;display:none}
+#full.on{display:block}
+#fullcv{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+#fullbar{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:12px;padding:12px 16px;background:linear-gradient(rgba(0,0,0,.55),transparent);z-index:2}
+#fullbar b{font:600 22px Fredoka}#fullbar small{color:#d4edc2;font-weight:700}
+#fullbar button{border:0;background:#fff;color:var(--night);border-radius:12px;padding:8px 16px;font:600 17px Fredoka;min-height:44px}
+.hint{position:absolute;right:16px;bottom:12px;color:#d4edc2;font:600 14px Fredoka;opacity:.85}
+.langsw{display:inline-flex;border:2px solid var(--line,#e6e6e6);border-radius:10px;overflow:hidden;flex-shrink:0;background:#fff}
+.langsw button{border:0;background:transparent;font:800 13px Nunito,system-ui,sans-serif;padding:0 10px;min-height:44px;min-width:40px;color:#5b6170;cursor:pointer}
+.langsw button.on{background:#485884;color:#fff}.langsw button:focus-visible{outline:3px solid #4697ac;outline-offset:-3px}
+@media (prefers-reduced-motion:reduce){.card.arrive{animation:none}.card{transition:none}}
+</style>
+</head>
+<body>
+<div class="weave" aria-hidden="true"><span style="background:#4697ac"></span><span style="background:#43b566"></span><span style="background:#846ec1"></span><span style="background:#e76161"></span><span style="background:#e5d550"></span></div>
+<header>
+  <div><h1>Everyone belongs here</h1><div class="sub" id="sub">The StoryStitcher village</div></div>
+  <span class="sp"></span>
+  <span class="count" id="count">0 games</span>
+  <div class="ctl"><span class="langsw" data-lang-toggle></span><button id="fSession" class="on">This workshop</button><button id="fAll">All day</button><button id="bNew" title="Start counting a new workshop from now">New workshop</button><button id="bFs">Full screen</button></div>
+</header>
+<div class="banner" id="banner"></div>
+<main><div id="grid"><div class="empty" id="empty">Waiting for the first game…<small>Teams press “Send to the village” and their game appears here.</small></div></div></main>
+<div id="full"><canvas id="fullcv" tabindex="0"></canvas><div id="fullbar"><div><b id="fullTitle" class="no-i18n"></b><br><small id="fullTeam" class="no-i18n"></small></div><span class="sp"></span><button id="fullBack">Back to the village</button></div><div class="hint">Arrow keys or WASD to move · Shift to run · Space to repel · Esc to go back</div></div>
+<script src="config.js"></script>
+<script src="i18n.js"></script><script src="i18n_es.js"></script>
+<script src="play.js"></script>
+<script src="village.js"></script>
+</body>
+</html>

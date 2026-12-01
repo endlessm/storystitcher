@@ -1,0 +1,172 @@
+/* StoryStitcher packing: turns the scene being edited into a game package (one background picture, one sheet of
+   character pictures, and the cast with their roles), a one-file HTML game, and a submission to the village. */
+(function (global) {
+  "use strict";
+  const CELL = 64;
+  const ROLES = ["player", "friend", "enemy", "goal", "door", "item", "scenery"];
+  // Which pieces stop the player by default: buildings, trees, rocks, fences and the like.
+  const SOLID = /house|cottage|inn|temple|tower|loom|tree|rock|stone|barrel|crate|sign|well|wall|fence|bush/i;
+  // The InkDrinkers' own colours, and the game's three ink colours (magenta, cyan and yellow, from its ink combat).
+  const INK_TINT = global.TBInkTint = { blue: [70, 151, 172], green: [67, 181, 102], purple: [132, 110, 193], red: [231, 97, 97], yellow: [229, 213, 80], grey: [128, 128, 140],
+    magenta: [255, 0, 255], cyan: [0, 255, 255], gold: [255, 255, 0] };
+  const defaultSolid = (a) => !!(a && (a.structure || SOLID.test((a.name || "") + " " + (a.key || ""))));
+
+  // Every picture a piece needs: its idle animation when it has one, otherwise its still picture.
+  function framesFor(a) {
+    const k = a.k || 1;
+    if (a.mo && a.mo.ok) return { k, d: a.mo.d.slice(), list: a.mo.f.map((f, i) => ({ img: a.mo.imgs[i], x: f[0], y: f[1], w: a.mo.w, h: a.mo.h, ox: a.mo.ox, oy: a.mo.oy })) };
+    return { k, d: [1], list: [{ img: a.img, x: a.x, y: a.y, w: a.w, h: a.h, ox: a.ax, oy: a.ay }] };
+  }
+  // Packs pictures in rows on one sheet, at most 2048 wide.
+  function packAtlas(list) {
+    const MAXW = 2048, PAD = 2; let x = 0, y = 0, rowH = 0, W = 0;
+    const order = list.map((f, i) => i).sort((p, q) => list[q].h - list[p].h);
+    for (const i of order) { const f = list[i]; if (x + f.w + PAD > MAXW) { x = 0; y += rowH + PAD; rowH = 0; } f.ax = x; f.ay = y; x += f.w + PAD; rowH = Math.max(rowH, f.h); W = Math.max(W, x); }
+    const c = document.createElement("canvas"); c.width = Math.max(1, W); c.height = Math.max(1, y + rowH); const g = c.getContext("2d"); g.imageSmoothingEnabled = false;
+    for (const f of list) if (f.img && f.img.naturalWidth !== 0) try { g.drawImage(f.img, f.x, f.y, f.w, f.h, f.ax, f.ay, f.w, f.h); } catch (e) { }
+    return c;
+  }
+  // The scenes of a game, each as a project of its own. A game made before scenes is one scene.
+  function scenesOf(P) {
+    if (!P.scenes || P.scenes.length < 2) return [P];
+    const R = global.TBRender, GAME = ["team", "title", "intro", "winText", "imports", "id"];
+    return P.scenes.map((rec) => {
+      if (rec.id === P.sceneId) return P;
+      const q = JSON.parse(JSON.stringify(rec)); q._T = new R.Terrain(q.terrain); delete q.terrain; for (const k of GAME) q[k] = P[k]; return q;
+    });
+  }
+  // The whole game: every scene, with one sheet of pictures shared between them.
+  // dataURLs: true for a file to keep or send; false to play straight away in the editor.
+  function build(P0, A, opts = {}) {
+    const R = global.TBRender, G = global.TBGen, list = scenesOf(P0), ids = list.map((q, i) => q.sceneId || (P0.scenes && P0.scenes[i] && P0.scenes[i].id) || "s" + i);
+    const ix = (id) => { const i = ids.indexOf(id); return i < 0 ? null : i; };
+    // the cast
+    const anims = [], frames = [], index = new Map(), pics = [];
+    const picIx = new Map(), pic = (f) => { const key = [f.img && f.img.src, f.x, f.y, f.w, f.h, f.ox, f.oy].join(); if (!picIx.has(key)) { pics.push(f); picIx.set(key, pics.length - 1); } return picIx.get(key); };
+    const animOf = (a) => {
+      if (!index.has(a.id)) { const fr = framesFor(a), ids = fr.list.map(pic); index.set(a.id, anims.length); anims.push({ f: ids, d: fr.d, k: fr.k }); }
+      return index.get(a.id);
+    };
+    // The game's own actions for players, friends and enemies: idle, walk, run, attack and defeat, each with its timings.
+    // once: plays through and rests on its last frame. s0: where a fresh press starts (the StoryWeaver's repel skips its wind-up).
+    const actAnim = (a, st) => {
+      const key = a.id + "@" + st; if (index.has(key)) return index.get(key);
+      const f = A.actFrames(a, st); if (!f) return null;
+      const ids = f.f.map(([x, y]) => pic({ img: f.img, x, y, w: f.w, h: f.h, ox: f.ox, oy: f.oy }));
+      const an = { f: ids, d: f.d.slice(), k: a.k || 1 }; if (!f.loop) an.once = 1;
+      if (st === "attack" && A.kindOf(a) === "weaver") an.s0 = 0.3;
+      index.set(key, anims.length); anims.push(an); return anims.length - 1;
+    };
+    // The InkDrinker's ink: throwing settings, where the ink leaves its hand, and the ink's own pictures (added once).
+    let inkFrames = null;
+    const inkPics = () => {
+      if (inkFrames || !A.ink) return inkFrames;
+      const strip = (im, n, w, h, vertical, ox, oy) => Array.from({ length: n }, (_, i) => pic({ img: im, x: vertical ? 0 : i * w, y: vertical ? i * h : 0, w, h, ox, oy }));
+      return (inkFrames = { blob: strip(A.ink.blob, 6, 64, 64, true, 35, 32), splat: strip(A.ink.splat, 8, 32, 32, false, 16, 16), part: strip(A.ink.part, 5, 32, 32, true, 16, 16) });
+    };
+    // the walking picture that goes with a standing one, where the game has it (enemies and the StoryWeaver)
+    const walkOf = (a) => { const id = a.id.replace(/_Idle$/, "_Walk").replace(/^game:vore_(?!walk)/, "game:vore_walk_"); return id !== a.id ? A.get(id) : null; };
+    const scenes = list.map((P, si) => {
+      const T = P._T, W = P.worldW, H = P.worldH;
+      // background: the ground only (every piece is drawn by the game, so they sort in front of and behind each other)
+      const full = R.terrainCanvas(P, A, R.hiddenTerrain(P)), bg = document.createElement("canvas"); bg.width = W; bg.height = H;
+      const bx = bg.getContext("2d"); bx.imageSmoothingEnabled = false; bx.drawImage(full, T.gx0 * CELL, T.gy0 * CELL);
+      // the grid of where you can walk: 0 open, 1 blocked (water, cliffs, fences), 2 the Void
+      const cols = Math.ceil(W / CELL), rows = Math.ceil(H / CELL); let cells = "", kind = ""; /* kind: w water, c cliff, f fence, for what ink bounces off */
+      for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+        const water = T.get("water", x, y) && !T.get("bridge", x, y), cliff = T.get("cliff", x, y) >= 1, fence = T.get("fence", x, y), vd = T.get("void", x, y), wall = T.L.wood && T.get("wood", x, y) === 2;
+        cells += vd ? "2" : water || cliff || fence || wall ? "1" : "0";
+        kind += vd ? "." : water ? "w" : cliff ? "c" : fence ? "f" : wall ? "l" : ".";
+      }
+      const sprites = [];
+      for (const l of P.layers) {
+        if (l.type !== "sprite" || l.hidden) continue; const a = A.get(l.asset); if (!a) continue;
+        const ai = animOf(a), k = anims[ai].k, sc = (l.scale || 1) * k, role = ROLES.includes(l.role) ? l.role : "scenery";
+        const s = { a: ai, x: Math.round(l.x), y: Math.round(l.y), flip: !!l.flip, sc: +sc.toFixed(3), role };
+        if (role === "scenery" && l.z) s.z = l.z;
+        if (role === "enemy" || role === "friend" || role === "player") {
+          if (a.act && A.acts) {
+            s.acts = {}; for (const st of A.actsOf(a)) { const i = actAnim(a, st); if (i != null) s.acts[st] = i; }
+            s.a = s.acts.idle != null ? s.acts.idle : ai; s.kind = A.kindOf(a);
+            if (role === "enemy" && s.acts.defeat != null && l.beat !== false) s.beat = 1; /* Space can beat it, as in the game */
+            if (role === "enemy" && s.kind === "ink" && l.throws && inkPics()) {
+              const own = a.act.set.replace(/^ink_/, ""), c = l.inkColour && l.inkColour !== "own" ? l.inkColour : own;
+              s.ink = { every: l.throwEvery || 5, follow: !!l.inkFollow, any: !!l.inkAny, off: ["obj", "water", "cliff", "fence"].filter((k) => !l.inkOff || l.inkOff[k] !== false).join(), tint: INK_TINT[c] || INK_TINT.blue, mx: Math.round(131 - a.act.ax), my: Math.round(95 - a.act.ay) }; /* the game's ProjectileMarker */
+            }
+          } else { const w = walkOf(a); if (w) s.aw = animOf(w); }
+        }
+        if (role === "scenery") { s.solid = l.solid == null ? defaultSolid(a) : !!l.solid; s.foot = [Math.round(Math.max(24, a.w * sc * 0.62)), Math.round(Math.min(64, Math.max(18, a.h * sc * 0.18)))]; }
+        if (role === "goal" || role === "door") s.box = [Math.round(a.w * sc * 0.8), Math.round(a.h * sc * 0.6)];
+        if (role === "door") { const t = l.to ? ix(l.to) : null; if (t != null && t !== si) s.to = t; } /* where the door leads */
+        if (role === "enemy" && l.sight) s.sight = { r: Math.round((l.sightRange || 5) * 64.4), n: l.notice == null ? 1 : +l.notice, on: l.seen === "chase" ? "chase" : "catch" }; /* line of sight */
+      if (role === "enemy") { s.beh = l.beh || "patrol"; s.speed = l.speed || "normal"; s.range = l.range || 3; s.reach = Math.max(1, Math.min(5, l.reach || 1)); if (l.path && l.path.length) s.path = l.path.map((p) => [Math.round(p[0]), Math.round(p[1])]); if (s.beh === "patrol" && !s.path) s.beh = "wander"; }
+        if (role === "friend") { s.say = String(l.say || "").slice(0, 300); s.beh = l.beh === "wander" ? "wander" : "stand"; }
+        if (role === "player") s.speed = l.speed || "normal";
+        sprites.push(s);
+      }
+      // only one player: the first one placed
+      let seen = false; for (const s of sprites) if (s.role === "player") { if (seen) s.role = "scenery"; seen = true; }
+      const lights = R.lightsOf(P, A).map((l) => ({ x: Math.round(l.x), y: Math.round(l.y), c: l.c, r: Math.round(l.r), e: +(Math.min(1.6, l.e) * ((G.TIMES[P.time] || {}).lights > 0 ? 0.55 : 0.25)).toFixed(2) }));
+      const ex = {}; for (const e of ["n", "e", "s", "w"]) { const t = P.exits && P.exits[e] ? ix(P.exits[e]) : null; if (t != null && t !== si) ex[e] = t; }
+      const then = !P.then || P.then === "auto" ? null : P.then === "win" ? -1 : ix(P.then);
+      return { id: ids[si], name: P.sceneName || "Scene " + (si + 1), story: P.story || "", win: P.win || null, then, exits: Object.keys(ex).length ? ex : undefined, trans: P.trans || "auto",
+        W, H, tint: ((G.TIMES[P.time] || G.TIMES.midday).tint || [255, 255, 255]).slice(), lights, weather: P.weather || "clear", seed: P.seed || 1, sat: P.saturation == null ? 1.2 : P.saturation,
+        grid: { cols, rows, cells, kind }, sprites, bg: opts.dataURLs ? bg.toDataURL("image/png") : bg };
+    });
+    const blow = A.blow ? pic({ img: A.blow, x: 0, y: 0, w: 300, h: 300, ox: 150, oy: 150 }) : undefined; /* the repel's air stream */
+    const seeing = list.some((q) => q.layers.some((l) => l.role === "enemy" && l.sight)); /* the guard's cone of sight and its "!" */
+    const cone = seeing && A.sight ? pic({ img: A.sight.cone, x: 0, y: 0, w: 395, h: 278, ox: 0, oy: 0 }) : undefined, mark = seeing && A.sight ? pic({ img: A.sight.mark, x: 0, y: 0, w: 124, h: 124, ox: 62, oy: 62 }) : undefined;
+    const atlas = packAtlas(pics);
+    for (const f of pics) frames.push([f.ax, f.ay, f.w, f.h, f.ox, f.oy]);
+    for (const an of anims) delete an.k;
+    return {
+      v: 2, kind: "threadbare-storystitcher", gid: P0.id || "", /* the game's own id: the village tells games apart by it, never by name */ lang: global.TBi18n ? global.TBi18n.lang : "en", /* the game's own words (Caught!, the win card) in the team's language */ team: P0.team || "", title: P0.title || "", intro: P0.intro || "", winText: P0.winText || "",
+      frames, anims, ink: inkFrames || undefined, blow, cone, mark, scenes, made: new Date().toISOString(), atlas: opts.dataURLs ? atlas.toDataURL("image/png") : atlas,
+    };
+  }
+  // A small picture of the game, for the village and the send screen.
+  function thumbnail(P, A, maxSide = 480) { return global.TBRender.renderProject(scenesOf(P)[0], A, 1, maxSide); } /* the first scene */
+
+  // One HTML file that plays the game in any browser, with nothing else needed.
+  let engineSrc = null;
+  async function engine() { if (engineSrc) return engineSrc; const r = await fetch("play.js"); if (!r.ok) throw new Error("Couldn't read the game engine."); return (engineSrc = await r.text()); }
+  const escJSON = (o) => JSON.stringify(o).replace(/</g, "\\u003c");
+  const escHTML = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  async function toHTML(pkg) {
+    const src = await engine(), es = pkg.lang === "es", title = (pkg.title || (es ? "Una historia de Threadbare" : "A Threadbare story")) + (pkg.team ? (es ? " de " : " by ") + pkg.team : "");
+    return `<!DOCTYPE html>
+<html lang="${es ? "es" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escHTML(title)}</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<style>html,body{margin:0;height:100%;background:#161c2e;overflow:hidden}canvas{display:block;width:100vw;height:100vh;image-rendering:pixelated;touch-action:none}
+.tag{position:fixed;right:12px;bottom:10px;font:600 13px Fredoka,system-ui,sans-serif;color:#d4edc2;opacity:.8}</style></head>
+<body><canvas id="game"></canvas><div class="tag">${es ? "Hecho con" : "Made with"} Threadbare StoryStitcher</div>
+<script type="application/json" id="tb-game">${escJSON(pkg)}</script>
+<script>${src}</script>
+<script>(async function(){const pkg=JSON.parse(document.getElementById("tb-game").textContent);await TBPlay.load(pkg);TBPlay.create(document.getElementById("game"),pkg,{mode:"play"});})();</script>
+</body></html>`;
+  }
+  // Reads the package back out of a game file (the village page uses this).
+  function fromHTML(html) {
+    const m = /<script type="application\/json" id="tb-game">([\s\S]*?)<\/script>/.exec(html); if (!m) return null;
+    try { return JSON.parse(m[1]); } catch (e) { return null; }
+  }
+  // Sends a finished game to the Drive folder through the event's Apps Script. Learners need no account.
+  async function send(html, meta) {
+    const C = global.TB_CONFIG || {}; if (!C.endpoint) throw new Error("not-set-up");
+    const body = JSON.stringify({ action: "submit", code: C.code || "", team: meta.team || "", title: meta.title || "", html });
+    const r = await fetch(C.endpoint, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body, redirect: "follow" });
+    const out = await r.json().catch(() => null); if (!out || !out.ok) throw new Error((out && out.error) || "The village didn't answer.");
+    return out;
+  }
+  // The games already in the village (team, title and id of each), or null when sending isn't switched on.
+  async function list() {
+    const C = global.TB_CONFIG || {}; if (!C.endpoint) return null;
+    const ac = global.AbortController ? new AbortController() : null, tm = ac && setTimeout(() => ac.abort(), 8000);
+    try {
+      const r = await fetch(C.endpoint + "?" + new URLSearchParams({ action: "list", code: C.code || "" }).toString(), { redirect: "follow", signal: ac && ac.signal });
+      const out = await r.json(); if (!out || !out.ok) throw new Error((out && out.error) || "list"); return out.games || [];
+    } finally { if (tm) clearTimeout(tm); }
+  }
+  global.TBPack = { build, scenesOf, toHTML, fromHTML, send, list, thumbnail, defaultSolid, ROLES };
+})(window);

@@ -1,0 +1,879 @@
+/* Threadbare StoryStitcher: a workshop fork of Stephen Reid's SceneStitcher. Learners build a world from the game's art,
+   give pieces roles (player, friend, enemy, goal, collectible, scenery), play it, and send it to the village. */
+"use strict";
+const $ = (id) => document.getElementById(id);
+const G = window.TBGen, R = window.TBRender, CELL = 64;
+const WORLD_W = 24 * CELL, WORLD_H = 14 * CELL; /* one screen of game: 24 by 14 tiles */
+const STORE = "tbss_game_v1";
+let A = null, P = null, sel = null, tool = "move", paintKind = "dirt", brush = 1, addRole = "player", libPath = [], libQ = "", libTree = null;
+let view = { z: 1, ox: 0, oy: 0 }, undoStack = [], redoStack = [], need = true, motionReady = false, routeMode = false, game = null, downloads = null;
+// English or Spanish (i18n.js): the page translates itself; text drawn on the canvas, and the example game, ask here.
+const tr = (s, v) => (window.TBi18n ? window.TBi18n.t(s, v) : s);
+const uidOf = () => Math.random().toString(36).slice(2, 10);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function toast(t, ms = 2600) { const e = $("toast"); e.textContent = t; e.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("on"), ms); }
+
+// ---------- roles ----------
+const ROLE = {
+  player: { name: "Player", badge: "YOU", col: "#4697ac", ask: "Pick how your player looks", hint: "This is who you move with the arrow keys. There's one player." },
+  friend: { name: "Friend", badge: "FRIEND", col: "#43b566", ask: "Pick how your friend looks", hint: "Friends say something when the player walks up to them." },
+  enemy: { name: "Enemy", badge: "ENEMY", col: "#e76161", ask: "Pick how your enemy looks", hint: "If an enemy touches the player, the player goes back to the start." },
+  goal: { name: "Goal", badge: "GOAL", col: "#e5d550", ask: "Pick a goal to reach", hint: "Reach the goal to finish the game." },
+  door: { name: "Portal", badge: "PORTAL", col: "#63c9c9", ask: "Pick a portal: a mine entrance, a doorway or anything that leads somewhere", hint: "When the player walks into it, they go to another scene." },
+  item: { name: "Collectible", badge: "★", col: "#846ec1", ask: "Pick something to collect", hint: "The player picks these up. Add as many as you like." },
+  scenery: { name: "Scenery", badge: "", col: "#947f70", ask: "Pick scenery for your world", hint: "Trees, rocks, houses: anything that makes the world." },
+};
+const ROLE_ORDER = ["player", "friend", "enemy", "goal", "door", "item", "scenery"];
+const ROLE_FOLDERS = { player: ["Characters", "Creatures", "Generated"], friend: ["Characters", "Creatures", "Generated"], enemy: ["Enemies"], door: ["Structures", "Cliff Details", "Patchwork Shop", "Generated", "Props", "Nature"], goal: ["Structures", "Patchwork Shop", "Generated", "Props", "Nature"], item: ["Props", "Nature", "Creatures"], scenery: null };
+const HIDE_FOLDERS = ["Logos", "Tiles", "Imported", "Menus and map", "Projectiles"];
+const QUICK = {
+  player: ["weaver_blue", "weaver_green", "weaver_purple", "weaver_red", "weaver_yellow", "button_girl", "townie_05", "townie_14", "townie_25", "cat"],
+  friend: ["townie_44", "townie_13", "elder_pink", "juggler_green", "witch_purple", "musician", "monk", "sheep", "capycorn_yellow", "bunny_pink", "cat"],
+  enemy: ["en_Storyvore_Blue_Idle", "en_Storyvore_Lantern_Orange_Idle", "en_InkDrinker_Purple_Idle", "en_InkDrinker_Green_Idle", "en_MemoryMoth_Original_Idle", "en_Storyvore_Red_Idle", "en_Storyvore_Lantern_Green_Idle", "en_InkDrinker_Yellow_Idle"],
+  goal: ["house_1", "house_2", "inn", "temple", "tower", "eternal_loom", "ruined_house"],
+  door: ["cd_Mine_Entrance_1", "cd_Mine_Entrance_Stairs_1", "cd_Mine_Entrance_2", "house_2", "ruined_house", "inn", "tower", "temple", "sign", "cd_Mine_Hatch_1"],
+  item: ["spool", "needle", "books", "potion_1", "potion_2", "crochet_1", "mushroom", "butterfly"],
+  scenery: ["tree_green", "tree_blue", "tree_purple", "tree_yellow", "bush", "rock", "flower", "sign", "barrel", "barley", "carrot", "water_rock", "singing_stone_0", "fabric_rock"],
+};
+const roleOf = (l) => (l && ROLE[l.role] ? l.role : "scenery");
+
+// ---------- the project ----------
+function blankProject() {
+  const p = { id: "g_" + Date.now().toString(36), team: "", title: "", intro: "", winText: "", win: "", worldW: WORLD_W, worldH: WORLD_H, pixelScale: 1, outW: WORLD_W, outH: WORLD_H,
+    region: "standard", time: "midday", weather: "clear", saturation: 1.15, seed: 1 + Math.floor(Math.random() * 99999), autoDepth: true, layers: [], imports: {} };
+  p._T = R.Terrain.empty(G.dims(WORLD_W, WORLD_H), "grass"); return p;
+}
+function serial(p = P) { if (p === P && P.scenes) flushScene(); const o = {}; for (const k in p) if (k[0] !== "_") o[k] = p[k]; o.terrain = p._T.toJSON(); return o; }
+
+// ---------- scenes ----------
+// A game is a list of scenes. P is always the scene being edited, with the game's own settings (team, title, story) on
+// it too; P.scenes keeps every scene's saved copy, refreshed from P whenever the game is saved or another scene opens.
+const GAME_KEYS = ["id", "team", "title", "intro", "winText", "imports", "scenes", "sceneId"];
+function sceneData(p = P) { const o = {}; for (const k in p) if (k[0] !== "_" && !GAME_KEYS.includes(k)) o[k] = p[k]; o.terrain = p._T.toJSON(); return JSON.parse(JSON.stringify(o)); }
+function ensureScenes() { if (!P.scenes || !P.scenes.length) { P.sceneId = P.sceneId || "s_" + uidOf(); P.scenes = [{ id: P.sceneId }]; } if (!P.sceneName) P.sceneName = "Scene " + (sceneIndex() + 1); }
+const sceneIndex = (id = P.sceneId) => (P.scenes ? Math.max(0, P.scenes.findIndex((r) => r.id === id)) : 0);
+const sceneList = () => (P.scenes && P.scenes.length ? P.scenes : [{ id: P.sceneId, sceneName: P.sceneName }]);
+const sceneName = (r) => (r.id === P.sceneId ? P.sceneName : r.sceneName) || "Scene " + (P.scenes.indexOf(r) + 1);
+// No two scenes share a name (portals, edges and endings pick scenes by name). Names match whatever their case or spacing,
+// and in either language ("Escena 2" is "Scene 2").
+const nameKey = (s) => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
+function nameTaken(name, id) { const k = nameKey(name); return !!k && sceneList().some((r) => r.id !== id && [sceneName(r), tr(sceneName(r))].some((n) => nameKey(n) === k)); }
+function freeName(id, prefer) { /* the first free "Scene n", trying this scene's own number first */
+  if (prefer && !nameTaken("Scene " + prefer, id)) return "Scene " + prefer;
+  for (let n = 1; ; n++) if (!nameTaken("Scene " + n, id)) return "Scene " + n;
+}
+function fixSceneNames() { /* games saved before names had to differ */
+  if (!P.scenes) return; const seen = new Set();
+  P.scenes.forEach((r, i) => { const nm = sceneName(r); let k = nameKey(nm), fixed = nm;
+    if (!k || seen.has(k) || seen.has(nameKey(tr(nm)))) { fixed = "Scene " + (i + 1); for (let n = 1; seen.has(nameKey(fixed)) || seen.has(nameKey(tr(fixed))); n++) fixed = "Scene " + n; }
+    if (fixed !== nm) { if (r.id === P.sceneId) P.sceneName = fixed; r.sceneName = fixed; }
+    seen.add(nameKey(fixed)); seen.add(nameKey(tr(fixed))); });
+}
+const sceneNameOf = (id) => { const r = P.scenes && P.scenes.find((x) => x.id === id); return r ? sceneName(r) : ""; };
+function flushScene() { ensureScenes(); const i = P.scenes.findIndex((r) => r.id === P.sceneId), rec = { id: P.sceneId, ...sceneData() }; if (i < 0) P.scenes.push(rec); else P.scenes[i] = rec; }
+function openScene(id) {
+  if (!P.scenes || id === P.sceneId) return; flushScene(); const rec = P.scenes.find((r) => r.id === id); if (!rec) return;
+  for (const k of Object.keys(P)) if (!GAME_KEYS.includes(k)) delete P[k]; /* the old scene's settings and the drawing caches */
+  const q = JSON.parse(JSON.stringify(rec)); delete q.id; P._T = new R.Terrain(q.terrain); delete q.terrain; Object.assign(P, q); P.sceneId = id; P._tc = null;
+  sel = null; if (routeMode) setRouteMode(false); syncHeader(); renderScenes(); refresh(); markDirty();
+}
+// Makes a scene right after this one and gives back its saved copy, without leaving this scene.
+function makeScene(kind, tiles) {
+  if (game) stopGame(); snap(); ensureScenes(); flushScene();
+  const cur = P.scenes[sceneIndex()], id = "s_" + uidOf(), n = P.scenes.length + 1;
+  let rec;
+  const unique = (base) => { let nm = base; for (let k = 2; nameTaken(nm, id); k++) nm = base.replace(/\)$/, " " + k + ")"); return nm; };
+  if (kind === "copy") rec = { ...JSON.parse(JSON.stringify(cur)), id, sceneName: unique((P.sceneName || "Scene") + " (copy)"), story: "", exits: {}, then: "auto" };
+  else {
+    const b = blankProject(); b.region = P.region; b.time = P.time; b.weather = P.weather; b.saturation = P.saturation;
+    if (tiles === "loom") loomRoom(b._T); else if (tiles === "void") voidScene(b._T); else if (tiles && A.regionNames[tiles]) b.region = tiles; /* the tile set picked for it */
+    rec = { id, ...sceneData(b), sceneName: freeName(id, n) };
+    const pl = P.layers.find((l) => roleOf(l) === "player"); /* the player comes along, at the left */
+    if (pl) rec.layers = [{ ...JSON.parse(JSON.stringify(pl)), id: uidOf(), x: 3 * CELL, y: Math.round(WORLD_H / 2 + 30) }];
+  }
+  P.scenes.splice(sceneIndex() + 1, 0, rec); renderScenes(); return rec;
+}
+// The Loom as a blank scene: plank floor, with the wall along the back.
+function loomRoom(T) { const cw = WORLD_W / CELL, ch = WORLD_H / CELL; for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) T.set("wood", x, y, y < 2 ? 2 : 1); }
+// The Void as a blank scene: all Void, with a patch of ground where the player arrives so they aren't lost at once.
+function voidScene(T) { const cw = WORLD_W / CELL, ch = WORLD_H / CELL; for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) T.set("void", x, y, x <= 6 && y >= 5 && y <= 9 ? 0 : 1); }
+// A small sample of ground in a tile set, for the picker: meadow, a path, a pond and a cliff.
+function sampleGround(T) {
+  const cw = WORLD_W / CELL, ch = WORLD_H / CELL;
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+    if (y === 7 || y === 8) T.set("path", x, y, x < 12 ? 1 : 2);
+    else if ((x - 18) ** 2 / 20 + (y - 11.5) ** 2 / 5 < 1) T.set("water", x, y, 1);
+    else if (x < 9 && y < 6 && (x - 4) ** 2 + (y - 2.5) ** 2 < 16) T.set("meadow", x, y, 1);
+    else if (x >= 16 && y < 4) T.set("cliff", x, y, 1);
+  }
+}
+// "+ New scene", and every other way of making one, asks first: blank (with a choice of tile sets) or a copy of this scene.
+let nsDone = null, nsPreviews = null;
+const TILE_ORDER = ["standard", "inkwell", "sunspun_pale", "weavewatch_wale", "drowsy_downs"];
+function newScenePicker(done) {
+  if (game) stopGame(); nsDone = done; $("nsStep1").hidden = false; $("nsStep2").hidden = true; $("nsBack").hidden = true; $("nsTitle").textContent = "New scene";
+  const draw = (cv, src) => { cv.width = src.width; cv.height = src.height; cv.getContext("2d").drawImage(src, 0, 0); };
+  try { draw($("nsCopyCv"), R.renderProject(P, A, 1, 300)); } catch (e) { }
+  if (!nsPreviews) { /* drawn once: the tile sets don't change */
+    nsPreviews = [];
+    const keys = [...TILE_ORDER, ...Object.keys(A.regionNames).filter((k) => !TILE_ORDER.includes(k))].filter((k) => A.regionNames[k]);
+    for (const k of [...keys, "loom", "void"]) {
+      const p = blankProject(); p.region = k === "loom" || k === "void" ? "standard" : k; if (k === "loom") loomRoom(p._T); else if (k === "void") voidScene(p._T); else sampleGround(p._T);
+      let pic = null; try { pic = R.renderProject(p, A, 1, 260); } catch (e) { }
+      nsPreviews.push({ k, name: k === "loom" ? "The Loom" : k === "void" ? "The Void" : A.regionNames[k], pic });
+    }
+    $("nsBlankCv") && nsPreviews[0].pic && draw($("nsBlankCv"), nsPreviews[0].pic);
+  }
+  const box = $("nsTiles"); box.innerHTML = "";
+  for (const t of nsPreviews) {
+    const b = document.createElement("button"); b.className = "nstile" + ((t.k === P.region && !(P._T && (P._T.L.wood.some((v) => v) || P._T.L.void.filter((v) => v).length > P._T.L.void.length / 2))) ? " cur" : ""); const cv = document.createElement("canvas"); if (t.pic) draw(cv, t.pic);
+    const nm = document.createElement("b"); nm.textContent = t.name; b.append(cv, nm);
+    b.onclick = () => { modal("mScene", false); const f = nsDone; nsDone = null; if (f) f("blank", t.k); };
+    box.appendChild(b);
+  }
+  modal("mScene", true);
+}
+$("nsBlank").onclick = () => { $("nsStep1").hidden = true; $("nsStep2").hidden = false; $("nsBack").hidden = false; $("nsTitle").textContent = "Pick the tiles for your new scene"; };
+$("nsBack").onclick = () => { $("nsStep1").hidden = false; $("nsStep2").hidden = true; $("nsBack").hidden = true; $("nsTitle").textContent = "New scene"; };
+$("nsCopy").onclick = () => { modal("mScene", false); const f = nsDone; nsDone = null; if (f) f("copy"); };
+$("nsCancel").onclick = () => { modal("mScene", false); nsDone = null; renderInspector(); /* an edge or ending left on "new scene" goes back */ };
+function newScene(kind, tiles) {
+  const rec = makeScene(kind, tiles); openScene(rec.id);
+  toast(`${rec.sceneName} added. Finishing the scene before goes on to it. Join scenes with edges and portals in the scene settings.`, 5200);
+}
+function moveScene(d) {
+  flushScene(); const i = sceneIndex(), j = i + d; if (j < 0 || j >= P.scenes.length) return; snap();
+  const [r] = P.scenes.splice(i, 1); P.scenes.splice(j, 0, r); renderScenes(); refresh();
+}
+// Deletes any scene (the one open, or one picked from the Scenes strip). Edges, endings and portals that led there
+// become walls, "let it decide" and "nowhere yet" again. Ctrl+Z brings it all back.
+function deleteScene(id = P.sceneId) {
+  if (game) stopGame();
+  if (!P.scenes || P.scenes.length < 2) { toast("A game needs at least one scene."); return; }
+  const rec = P.scenes.find((r) => r.id === id); if (!rec) return; const nm = tr(sceneName(rec));
+  confirmDialog(tr("Delete “{name}”?", { name: nm }), "This removes the whole scene: its ground and everything in it. You can undo it straight away with Ctrl+Z.", () => {
+    snap(); flushScene();
+    if (id === P.sceneId) { const i = sceneIndex(); openScene(P.scenes[i > 0 ? i - 1 : 1].id); }
+    P.scenes = P.scenes.filter((r) => r.id !== id);
+    for (const s of [P, ...P.scenes]) { /* nothing points at the scene that's gone */
+      if (s.exits) for (const e of Object.keys(s.exits)) if (s.exits[e] === id) delete s.exits[e];
+      if (s.then === id) s.then = "auto";
+      for (const l of s.layers || []) if (l.to === id) delete l.to;
+    }
+    flushScene(); renderScenes(); refresh(); markDirty(); toast(tr("{name} deleted. Press Ctrl+Z to bring it back.", { name: nm }), 4200);
+  });
+}
+// An edge leads to another scene, and that scene's opposite edge leads back (unless it already goes somewhere).
+function setExit(e, to) {
+  snap(); flushScene(); const OPP = { n: "s", s: "n", e: "w", w: "e" }; P.exits = { ...(P.exits || {}) };
+  const old = P.exits[e]; if (to) P.exits[e] = to; else delete P.exits[e];
+  if (old && old !== to) { const r = P.scenes.find((x) => x.id === old); if (r && r.exits && r.exits[OPP[e]] === P.sceneId) delete r.exits[OPP[e]]; }
+  if (to) { const r = P.scenes.find((x) => x.id === to); if (r) { r.exits = r.exits || {}; if (!r.exits[OPP[e]]) { r.exits[OPP[e]] = P.sceneId; toast(`${sceneName(r)} now leads back here from its ${({ n: "top", s: "bottom", e: "right", w: "left" })[OPP[e]]} edge.`); } } }
+  flushScene(); redraw(); renderInspector(); markDirty();
+}
+// The scene strip above the world: one tab per scene, and a way to add one.
+let playingAt = -1; /* the scene the game is in while Play is on */
+function renderScenes() {
+  const bar = $("scenebar"); if (!bar || !P) return; bar.innerHTML = "";
+  const lab = document.createElement("span"); lab.className = "sl"; lab.textContent = "Scenes"; bar.appendChild(lab);
+  sceneList().forEach((r, i) => {
+    const b = document.createElement("button"); b.className = "stab" + (game ? (i === playingAt ? " playing" : "") : r.id === P.sceneId || (!P.scenes && i === 0) ? " on" : "");
+    { const nm = (r.id === P.sceneId ? P.sceneName : r.sceneName) || "Scene " + (i + 1); b.innerHTML = `<b>${i + 1}</b><span class="${/^Scene \d+$/.test(nm) ? "" : "no-i18n"}">${esc(nm)}</span>`; } /* a name a team chose stays as they wrote it */ b.title = "Open this scene";
+    b.onclick = () => { if (game) stopGame(); if (P.scenes) openScene(r.id); else { select(null); } }; bar.appendChild(b);
+    if (P.scenes && P.scenes.length > 1 && !game) { const x = document.createElement("span"); x.className = "sx"; x.textContent = "×"; x.title = "Delete this scene"; x.setAttribute("role", "button"); x.setAttribute("aria-label", "Delete this scene");
+      x.onclick = (e) => { e.stopPropagation(); deleteScene(r.id); }; b.appendChild(x); }
+  });
+  const add = document.createElement("button"); add.className = "stab add"; add.textContent = "+ New scene"; add.onclick = (e) => { e.stopPropagation(); newScenePicker((kind, tiles) => newScene(kind, tiles)); };
+  bar.appendChild(add);
+}
+function load(o) { const p = JSON.parse(JSON.stringify(o)); p._T = new R.Terrain(p.terrain); delete p.terrain; if (p.scenes && !p.scenes.some((r) => r.id === p.sceneId)) p.sceneId = p.scenes[0].id; p.layers = (p.layers || []).filter((l) => l.type === "sprite"); p.imports = p.imports || {}; return p; }
+let saveT = 0;
+function markDirty() { $("saveState").textContent = "Saving…"; clearTimeout(saveT); saveT = setTimeout(saveLocal, 700); }
+function saveLocal() { try { localStorage.setItem(STORE, JSON.stringify(serial())); $("saveState").textContent = "Saved on this computer"; } catch (e) { $("saveState").textContent = ""; } }
+function snap() { undoStack.push(JSON.stringify(serial())); if (undoStack.length > 80) undoStack.shift(); redoStack = []; markDirty(); syncUndo(); }
+function undo() { if (!undoStack.length) return; redoStack.push(JSON.stringify(serial())); restore(undoStack.pop()); }
+function redo() { if (!redoStack.length) return; undoStack.push(JSON.stringify(serial())); restore(redoStack.pop()); }
+function restore(s) { P = load(JSON.parse(s)); P._tc = null; if (sel && !P.layers.some((l) => l.id === sel)) sel = null; routeMode = false; syncHeader(); renderScenes(); refresh(); markDirty(); }
+function syncUndo() { $("bUndo").disabled = !undoStack.length; $("bRedo").disabled = !redoStack.length; }
+$("bUndo").onclick = undo; $("bRedo").onclick = redo;
+
+// ---------- drawing the scene ----------
+const cv = $("cv"), ctx = cv.getContext("2d"), buf = document.createElement("canvas"), bctx = buf.getContext("2d");
+const clock0 = performance.now(), nowT = () => (performance.now() - clock0) / 1000;
+function redraw() { need = true; }
+function refresh() { need = true; renderInspector(); syncUndo(); }
+function fit() {
+  const r = $("stage").getBoundingClientRect(), m = 18, w = r.width - m * 2, h = r.height - m * 2 - 26;
+  const z = Math.max(0.05, Math.min(w / WORLD_W, h / WORLD_H)); view = { z, ox: m + (w - WORLD_W * z) / 2, oy: m + (h - WORLD_H * z) / 2 }; redraw();
+}
+const toWorld = (sx, sy) => [(sx - view.ox) / view.z, (sy - view.oy) / view.z];
+function draw() {
+  need = false; if (!P || !A) return;
+  const d = Math.min(2, devicePixelRatio || 1), r = cv.getBoundingClientRect(), W = Math.round(r.width * d), H = Math.round(r.height * d);
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } if (buf.width !== W || buf.height !== H) { buf.width = W; buf.height = H; }
+  const z = view.z * d, ox = view.ox * d, oy = view.oy * d, c = bctx;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H); c.imageSmoothingEnabled = z < 1;
+  c.save(); c.beginPath(); c.rect(ox, oy, P.worldW * z, P.worldH * z); c.clip(); c.save(); c.translate(ox, oy); c.scale(z, z);
+  const t = motionReady ? nowT() : null, D = R.drawWorld(c, P, A, t); c.restore();
+  c.save(); c.translate(ox, oy); R.effects(c, P, A, P.worldW * z, P.worldH * z, (x, y) => [x * z, y * z], z, t, D); c.restore(); c.restore();
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H); ctx.fillStyle = "rgba(0,0,0,.14)"; ctx.fillRect(ox + 6 * d, oy + 8 * d, P.worldW * z, P.worldH * z);
+  const fl = `saturate(${P.saturation || 1}) contrast(1.03)`; if (cv.style.filter !== fl) cv.style.filter = fl;
+  ctx.drawImage(buf, 0, 0);
+  // what each piece is: routes, ranges, badges, the selection
+  ctx.save(); ctx.translate(ox, oy);
+  for (const l of P.layers) {
+    const role = roleOf(l); if (role !== "enemy") continue;
+    if (l.beh === "patrol" && l.path && l.path.length) {
+      const pts = [[l.x, l.y], ...l.path]; ctx.strokeStyle = "rgba(231,97,97,.85)"; ctx.lineWidth = 3 * d; ctx.setLineDash([8 * d, 6 * d]);
+      ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x * z, y * z) : ctx.moveTo(x * z, y * z))); ctx.stroke(); ctx.setLineDash([]);
+      l.path.forEach(([x, y], i) => { ctx.fillStyle = "#fff"; ctx.strokeStyle = "#924159"; ctx.lineWidth = 2.5 * d; ctx.beginPath(); ctx.arc(x * z, y * z, 11 * d, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#924159"; ctx.font = `800 ${12 * d}px Nunito`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(i + 1), x * z, y * z + 0.5 * d); });
+    }
+    { const h = (l.reach || 1) * CELL / 2, on = sel === l.id; ctx.fillStyle = on ? "rgba(231,97,97,.14)" : "rgba(231,97,97,.06)"; ctx.strokeStyle = on ? "rgba(231,97,97,.9)" : "rgba(231,97,97,.4)"; ctx.lineWidth = 2 * d; ctx.setLineDash([6 * d, 4 * d]); ctx.fillRect((l.x - h) * z, (l.y - 16 - h) * z, 2 * h * z, 2 * h * z); ctx.strokeRect((l.x - h) * z, (l.y - 16 - h) * z, 2 * h * z, 2 * h * z); ctx.setLineDash([]); }
+    if (l.sight) { /* its cone of sight, the game guard's shape, the way it faces */
+      const k = (l.sightRange || 5) * 64.4 / 322, dir = l.flip ? -1 : 1, on = sel === l.id;
+      ctx.save(); ctx.translate(l.x * z, (l.y - 19) * z); ctx.scale(dir * k * z, k * z); ctx.beginPath();
+      SIGHT_CONE.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath();
+      ctx.fillStyle = on ? "rgba(255,236,140,.30)" : "rgba(255,236,140,.16)"; ctx.fill(); ctx.restore();
+      ctx.save(); ctx.translate(l.x * z, (l.y - 19) * z); ctx.beginPath(); SIGHT_CONE.forEach(([x, y], i) => { const px = x * dir * k * z, py = y * k * z; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }); ctx.closePath();
+      ctx.strokeStyle = on ? "rgba(214,170,40,.95)" : "rgba(214,170,40,.5)"; ctx.lineWidth = 2 * d; ctx.setLineDash([6 * d, 4 * d]); ctx.stroke(); ctx.restore();
+    }
+    if ((l.beh === "chase") && (sel === l.id)) { ctx.strokeStyle = "rgba(231,97,97,.7)"; ctx.fillStyle = "rgba(231,97,97,.08)"; ctx.lineWidth = 2 * d; ctx.setLineDash([6 * d, 5 * d]); ctx.beginPath(); ctx.arc(l.x * z, (l.y - 10) * z, (l.range || 3) * CELL * z, 0, 7); ctx.fill(); ctx.stroke(); ctx.setLineDash([]); }
+  }
+  for (const l of P.layers) {
+    const role = roleOf(l), q = R.spriteRect(l, A); if (!q) continue;
+    if (sel === l.id) { ctx.strokeStyle = "#e5d550"; ctx.lineWidth = 3 * d; ctx.strokeRect(q.x * z - 2 * d, q.y * z - 2 * d, q.w * z + 4 * d, q.h * z + 4 * d); }
+    if (role === "scenery") continue;
+    const txt = tr(ROLE[role].badge) + (role === "friend" && l.say ? " …" : "") + (role === "door" ? (l.to && sceneNameOf(l.to) ? " → " + sceneNameOf(l.to) : " → ?") : ""), f = `800 ${11 * d}px Nunito`; ctx.font = f;
+    const tw = ctx.measureText(txt).width + 14 * d, bx = l.x * z - tw / 2, by = Math.max(2 * d, q.y * z - 20 * d);
+    ctx.fillStyle = ROLE[role].col; ctx.beginPath(); ctx.roundRect(bx, by, tw, 17 * d, 9 * d); ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 1.5 * d; ctx.stroke();
+    ctx.fillStyle = role === "item" ? "#fff" : "#161c2e"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(txt, l.x * z, by + 9 * d);
+  }
+  // edges that lead to other scenes
+  if (P.exits && P.scenes) for (const [e, x, y] of [["n", P.worldW / 2, 14], ["e", P.worldW - 14, P.worldH / 2], ["s", P.worldW / 2, P.worldH - 14], ["w", 14, P.worldH / 2]]) {
+    const to = P.exits[e] && sceneNameOf(P.exits[e]); if (!to) continue;
+    const arrow = { n: "↑ ", e: "", s: "↓ ", w: "← " }[e] + to + (e === "e" ? " →" : ""); ctx.font = `800 ${12 * d}px Nunito`; const tw = ctx.measureText(arrow).width + 18 * d;
+    let bx = x * z - tw / 2, by = y * z - 10 * d; if (e === "e") bx = P.worldW * z - tw - 4 * d; if (e === "w") bx = 4 * d;
+    ctx.fillStyle = "#63c9c9"; ctx.beginPath(); ctx.roundRect(bx, by, tw, 20 * d, 10 * d); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2 * d; ctx.stroke();
+    ctx.fillStyle = "#161c2e"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(arrow, bx + tw / 2, by + 10.5 * d);
+  }
+  if (brushAt && tool === "paint") { const n = brush, h = Math.floor((n - 1) / 2); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2 * d; ctx.strokeRect((brushAt[0] - h) * CELL * z, (brushAt[1] - h) * CELL * z, n * CELL * z, n * CELL * z); }
+  ctx.restore();
+  const counts = {}; for (const l of P.layers) counts[roleOf(l)] = (counts[roleOf(l)] || 0) + 1;
+  $("hud").textContent = `${counts.player ? "Player ✓" : "No player yet"} · ${counts.enemy || 0} enem${counts.enemy === 1 ? "y" : "ies"} · ${counts.friend || 0} friend${counts.friend === 1 ? "" : "s"} · ${counts.item || 0} to collect · ${counts.goal ? "Goal ✓" : "No goal yet"}`;
+}
+let lastFrame = 0;
+(function loop(ts) { if (motionReady && !game && ts - lastFrame > 1000 / 20) need = true; if (need && !game) { lastFrame = ts || 0; draw(); } requestAnimationFrame(loop); })(0);
+new ResizeObserver(() => fit()).observe($("stage"));
+
+// ---------- picking and moving ----------
+function hitLayer(wx, wy) {
+  for (const l of R.ordered(P, A).slice().reverse()) {
+    const q = R.spriteRect(l, A); if (!q || wx < q.x || wy < q.y || wx > q.x + q.w || wy > q.y + q.h) continue;
+    const a = A.get(l.asset), sc = (l.scale || 1) * (a.k || 1), lx = l.flip ? (q.x + q.w - wx) / sc : (wx - q.x) / sc, ly = (wy - q.y) / sc;
+    if (A.hit(a, lx, ly)) return l;
+  }
+  return null;
+}
+const selected = () => (sel ? P.layers.find((l) => l.id === sel) || null : null);
+function select(id) { sel = id; if (routeMode) setRouteMode(false); if (!id) drawer("r", false); refresh(); }
+let drag = null, brushAt = null, painted = false;
+// A patrol stop under the pointer (the selected enemy's first), within the drawn circle and a little more.
+function hitStop(wx, wy) {
+  const r = 15 / view.z, en = P.layers.filter((l) => roleOf(l) === "enemy" && l.beh === "patrol" && l.path && l.path.length).sort((a, b) => (b.id === sel) - (a.id === sel));
+  for (const l of en) for (let i = l.path.length - 1; i >= 0; i--) if (Math.hypot(l.path[i][0] - wx, l.path[i][1] - wy) <= r) return { l, i };
+  return null;
+}
+cv.addEventListener("pointerdown", (e) => {
+  if (!P || game) return; cv.setPointerCapture(e.pointerId);
+  const r = cv.getBoundingClientRect(), [wx, wy] = toWorld(e.clientX - r.left, e.clientY - r.top);
+  const st = tool !== "paint" && hitStop(wx, wy); /* route stops can be picked up and moved */
+  if (st) { if (sel !== st.l.id) { sel = st.l.id; if (narrowR()) drawer("r", true); } drag = { mode: "stop", l: st.l, i: st.i, moved: false }; refresh(); return; }
+  if (routeMode) { const l = selected(); if (l && wx >= 0 && wy >= 0 && wx <= P.worldW && wy <= P.worldH) { snap(); l.path = l.path || []; l.path.push([Math.round(wx), Math.round(wy)]); syncRoute(); refresh(); } return; }
+  if (tool === "paint") { snap(); painted = false; drag = { mode: "paint", erase: e.button === 2 }; paintAt(wx, wy, drag.erase); return; }
+  const hit = hitLayer(wx, wy);
+  if (hit) { if (sel !== hit.id && narrowR()) drawer("r", true); sel = hit.id; drag = { mode: "move", wx, wy, l: hit, x: hit.x, y: hit.y, path: hit.path ? hit.path.map((p) => p.slice()) : null, moved: false }; }
+  else { sel = null; drag = null; }
+  refresh();
+});
+cv.addEventListener("pointermove", (e) => {
+  if (!P || game) return; const r = cv.getBoundingClientRect(), [wx, wy] = toWorld(e.clientX - r.left, e.clientY - r.top);
+  if (tool === "paint") { const b = [Math.floor(wx / CELL), Math.floor(wy / CELL)]; if (!brushAt || b[0] !== brushAt[0] || b[1] !== brushAt[1]) { brushAt = b; redraw(); } }
+  else if (!drag) cv.style.cursor = hitStop(wx, wy) ? "grab" : routeMode ? "crosshair" : hitLayer(wx, wy) ? "grab" : "default";
+  if (!drag) return;
+  if (drag.mode === "paint") paintAt(wx, wy, drag.erase);
+  else if (drag.mode === "stop") {
+    if (!drag.moved) { drag.moved = true; snap(); } cv.style.cursor = "grabbing";
+    drag.l.path[drag.i] = [Math.round(Math.max(0, Math.min(P.worldW, wx))), Math.round(Math.max(0, Math.min(P.worldH, wy)))]; redraw();
+  }
+  else if (drag.mode === "move") {
+    const dx = wx - drag.wx, dy = wy - drag.wy; if (!drag.moved && Math.hypot(dx, dy) * view.z < 4) return;
+    if (!drag.moved) { drag.moved = true; snap(); } cv.style.cursor = "grabbing";
+    const l = drag.l; l.x = Math.round(Math.max(0, Math.min(P.worldW, drag.x + dx))); l.y = Math.round(Math.max(8, Math.min(P.worldH + 20, drag.y + dy)));
+    if (drag.path) l.path = drag.path.map(([x, y]) => [x + (l.x - drag.x), y + (l.y - drag.y)]); /* a patrol route travels with its enemy */
+    redraw();
+  }
+});
+cv.addEventListener("pointerup", () => { if (drag && drag.mode === "paint" && !painted) undoStack.pop(); if (drag) refresh(); drag = null; });
+cv.addEventListener("pointerleave", () => { brushAt = null; redraw(); });
+cv.addEventListener("contextmenu", (e) => e.preventDefault());
+cv.addEventListener("dragover", (e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+cv.addEventListener("drop", (e) => { e.preventDefault(); const id = e.dataTransfer.getData("text/x-asset"); if (!id) return; const r = cv.getBoundingClientRect(), [wx, wy] = toWorld(e.clientX - r.left, e.clientY - r.top); addAsset(id, addRole, wx, wy); });
+
+function setTool(t) { tool = t; $("toolMove").classList.toggle("primary", t === "move"); $("toolPaint").classList.toggle("primary", t === "paint"); cv.style.cursor = t === "paint" ? "crosshair" : "default"; if (t === "paint" && routeMode) setRouteMode(false); redraw(); }
+$("toolFlip").onclick = () => flipSel();
+$("toolMove").onclick = () => setTool("move"); $("toolPaint").onclick = () => { setTool("paint"); showTab("ground"); };
+
+// ---------- painting the ground ----------
+const TERR = [["meadow", "Light grass", "#9bd36a"], ["land", "Grass", "#7bbf4e"], ["sand", "Sand path", "#e9cf8f"], ["dirt", "Dirt path", "#b98a5a"], ["water", "Water", "#3fb6b0"], ["bridge", "Bridge", "#a2683a"],
+  ["cliff", "Raised ground", "#8c8f99"], ["rock", "Cliffs", "#6fa6a8"], ["fence", "Fence", "#d9c2a0"], ["wood", "Loom floor", "url(loom_floor.png) 0 0/66px 22px #8a6656"], ["woodwall", "Loom wall", "url(loom_walls.png) 0 0/44px 22px #c89b6a"], ["void", "The Void", "#161c2e"], ["erase", "Eraser", "#ffffff"]];
+for (const [k, n, c] of TERR) { const b = document.createElement("button"); b.innerHTML = `<i style="background:${c};image-rendering:pixelated"></i>${n}`; b.dataset.k = k; if (k === paintKind) b.className = "on"; b.onclick = () => { paintKind = k; [...$("terr").children].forEach((x) => x.classList.toggle("on", x === b)); setTool("paint"); }; $("terr").appendChild(b); }
+for (const b of $("brush").children) b.onclick = () => { brush = +b.dataset.v; [...$("brush").children].forEach((x) => x.classList.toggle("on", x === b)); };
+function paintAt(wx, wy, erase) {
+  const cx = Math.floor(wx / CELL), cy = Math.floor(wy / CELL), n = brush, h = Math.floor((n - 1) / 2), T = P._T;
+  const SURFACE = { water: { water: 1 }, land: {}, meadow: { meadow: 1 }, cliff: { cliff: 1 }, rock: { cliff: 2 }, sand: { path: 1 }, dirt: { path: 2 }, void: { void: 1 }, wood: { wood: 1 }, woodwall: { wood: 2 } };
+  const ON_TOP = { bridge: { bridge: 1, fence: 0, void: 0 }, fence: { fence: 1, bridge: 0, void: 0 } };
+  const kind = erase || paintKind === "erase" ? "land" : paintKind; let ch = false;
+  for (let y = cy - h; y < cy - h + n; y++) for (let x = cx - h; x < cx - h + n; x++) {
+    if (T.idx(x, y) < 0) continue; const want = SURFACE[kind], top = ON_TOP[kind];
+    /* bridges go over water, and onto the first land tile beside it (up, down, left or right), so they can reach the bank */
+    if (kind === "bridge" && !T.get("water", x, y) && (T.get("cliff", x, y) || ![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => T.idx(x + dx, y + dy) >= 0 && T.get("water", x + dx, y + dy)))) continue;
+    for (const k in T.L) { const v = top ? (k in top ? top[k] : T.get(k, x, y)) : (want[k] || 0); if (T.get(k, x, y) !== v) { T.set(k, x, y, v); ch = true; } }
+  }
+  if (ch) { P._tc = null; painted = true; redraw(); }
+}
+
+// ---------- adding pieces ----------
+// New pieces land somewhere clear near the middle, so they don't pile up on top of each other.
+function dropPoint() {
+  let best = null, bestD = -1;
+  for (let i = 0; i < 60; i++) {
+    const x = P.worldW * (0.25 + Math.random() * 0.5), y = P.worldH * (0.3 + Math.random() * 0.45);
+    let d = Infinity; for (const l of P.layers) d = Math.min(d, Math.hypot(l.x - x, (l.y - y) * 1.4));
+    const score = Math.min(d, 220) - Math.hypot(x - P.worldW / 2, y - P.worldH / 2) * 0.07; if (score > bestD) { bestD = score; best = [x, y]; }
+  }
+  return best;
+}
+function addAsset(id, role, x, y) {
+  const a = A.get(id); if (!a) return; snap(); role = role || "scenery";
+  if (role === "player") { const p = P.layers.find((l) => roleOf(l) === "player"); if (p) { p.asset = id; sel = p.id; if (narrowL()) drawer("l", false); refresh(); toast("Your player has a new look."); return; } }
+  if (x == null) [x, y] = dropPoint();
+  const l = { id: uidOf(), type: "sprite", asset: id, x: Math.round(x), y: Math.round(y + a.ay * (a.k || 1) * 0.4), flip: false, scale: 1, opacity: 1, role };
+  if (role === "enemy") { l.beh = "patrol"; l.speed = "normal"; l.range = 3; l.reach = 1; }
+  if (role === "friend") { l.say = ""; l.beh = "stand"; }
+  if (role === "player") l.speed = "normal";
+  P.layers.push(l); sel = l.id; if (narrowL()) drawer("l", false); if (narrowR()) drawer("r", true); refresh();
+  if (role === "friend") setTimeout(() => { const t = $("iSay"); if (t) t.focus(); }, 60);
+  if (role === "enemy") { setRouteMode(true); toast("Click the map to show where your enemy walks. Press Done when you're finished.", 4200); }
+}
+function setRole(l, role) {
+  snap(); if (role === "player") for (const o of P.layers) if (o !== l && roleOf(o) === "player") { o.role = "scenery"; toast("Only one player: the old one is scenery now."); }
+  l.role = role; if (role === "enemy" && !l.beh) { l.beh = "patrol"; l.speed = "normal"; l.range = 3; } if (role === "friend" && l.say == null) { l.say = ""; l.beh = "stand"; } refresh();
+}
+function removeSel() { const l = selected(); if (!l) return; snap(); P.layers = P.layers.filter((x) => x !== l); sel = null; setRouteMode(false); refresh(); }
+function copySel() { const l = selected(); if (!l) return; if (roleOf(l) === "player") { toast("There's only one player."); return; } snap(); const c = { ...JSON.parse(JSON.stringify(l)), id: uidOf(), x: l.x + 40, y: l.y + 20 }; if (c.path) c.path = c.path.map(([x, y]) => [x + 40, y + 20]); P.layers.push(c); sel = c.id; refresh(); }
+function flipSel() { const l = selected(); if (!l) return; snap(); l.flip = !l.flip; refresh(); }
+
+// ---------- patrol routes ----------
+function setRouteMode(on) { routeMode = on; $("routebar").classList.toggle("on", on); if (on) setTool("move"); syncRoute(); redraw(); renderInspector(); }
+function syncRoute() { const l = selected(), n = l && l.path ? l.path.length : 0; $("routeText").textContent = n ? `${n} stop${n === 1 ? "" : "s"}. Click to add more, then Done.` : "Click the map to add stops on the patrol"; }
+$("routeDone").onclick = () => setRouteMode(false);
+$("routeUndo").onclick = () => { const l = selected(); if (l && l.path && l.path.length) { snap(); l.path.pop(); syncRoute(); refresh(); } };
+
+// ---------- the library ----------
+function thumb(a, size = 64) {
+  const c = document.createElement("canvas"); c.width = size; c.height = size; if (!a) return c;
+  const x = c.getContext("2d"), s = Math.min(size / a.w, size / a.h, 4); x.imageSmoothingEnabled = s < 1;
+  try { x.drawImage(a.img, a.x, a.y, a.w, a.h, (size - a.w * s) / 2, (size - a.h * s) / 2, a.w * s, a.h * s); } catch (e) { } return c;
+}
+function libraryTree() { if (!libTree) libTree = window.TBLibrary.build(A); return libTree; }
+const SMALL = new Set(["and", "or", "of", "the", "a", "an", "in", "on", "with", "for", "to", "by", "at"]);
+const titleCase = (s) => String(s).split(" ").map((w, i) => (i && SMALL.has(w.toLowerCase())) ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+const pretty = (it) => String(it.display || it.name || "").replace(/_/g, " ");
+function assetTile(it, role) {
+  const d = document.createElement("div"); d.className = "asset"; d.draggable = true; d.title = pretty(it) + " (click to add, or drag onto your world)";
+  d.append(thumb(it, 64)); const sp = document.createElement("span"); sp.textContent = pretty(it); d.append(sp);
+  d.ondragstart = (e) => { e.dataTransfer.setData("text/x-asset", it.id); e.dataTransfer.effectAllowed = "copy"; };
+  d.onclick = () => addAsset(it.id, role); return d;
+}
+const spread = (items, n) => items.length <= n ? items : Array.from({ length: n }, (_, i) => items[Math.floor((i * items.length) / n)]);
+function folderTile(name, items, onclick) {
+  const d = document.createElement("div"); d.className = "folder"; d.title = name;
+  const pv = document.createElement("div"); pv.className = "fprev"; for (const it of spread(items, 4)) pv.append(thumb(it, 30)); d.append(pv);
+  const sp = document.createElement("span"), b = document.createElement("b"); b.textContent = titleCase(name); const s = document.createElement("small"); s.textContent = items.length + (items.length === 1 ? " piece" : " pieces"); sp.append(b, s); d.append(sp); d.onclick = onclick; return d;
+}
+function renderRoles() {
+  const box = $("roles"); box.innerHTML = "";
+  for (const k of ROLE_ORDER) { const b = document.createElement("button"); b.className = "role" + (k === addRole ? " on" : ""); b.innerHTML = `<i style="background:${ROLE[k].col}">${k === "item" ? "★" : k === "door" ? "◎" : tr(ROLE[k].name)[0]}</i>${ROLE[k].name}`; b.onclick = () => { addRole = k; libPath = []; renderRoles(); renderLibrary(); }; box.appendChild(b); }
+  $("pickhead").innerHTML = `${esc(ROLE[addRole].ask)}<small>${esc(ROLE[addRole].hint)}</small>`;
+}
+function renderLibrary() {
+  if (!A) return; const tree = libraryTree(), allowed = ROLE_FOLDERS[addRole], g = $("libgrid"), crumbs = $("cats"); g.innerHTML = ""; crumbs.innerHTML = "";
+  const tops = Object.keys(tree).filter((f) => !HIDE_FOLDERS.includes(f) && (!allowed || allowed.includes(f)));
+  const q = libQ.trim().toLowerCase();
+  const crumb = (label, path) => { const b = document.createElement("button"); b.textContent = titleCase(label); b.className = path.length === libPath.length ? "on" : ""; b.onclick = () => { libPath = path; renderLibrary(); }; crumbs.appendChild(b); };
+  if (q) { /* search looks through all the art, whatever role is picked */
+    crumb("Search results", libPath);
+    const all = Object.entries(tree).filter(([f]) => !HIDE_FOLDERS.includes(f)).flatMap(([, f]) => Object.values(f).flat());
+    const hits = all.filter((i) => (pretty(i) + " " + i.folder.join(" ")).toLowerCase().includes(q)).slice(0, 300);
+    for (const it of hits) g.appendChild(assetTile(it, addRole));
+    if (!hits.length) g.innerHTML = '<div class="libnote">Nothing matches. Try another word.</div>'; return;
+  }
+  if (addRole === "enemy") { /* enemies go straight to their families: InkDrinkers, MemoryMoths, Storyvores */
+    const subs = tree.Enemies || {}, inside = libPath.join("/"), pre = inside ? inside + "/" : "";
+    crumb("Enemies", []); for (let i = 0; i < libPath.length; i++) { const sp = document.createElement("i"); sp.textContent = "›"; crumbs.append(sp); crumb(libPath[i], libPath.slice(0, i + 1)); }
+    if (subs[inside]) { for (const it of subs[inside]) g.appendChild(assetTile(it, addRole)); return; }
+    const groups = {}; for (const [k, list] of Object.entries(subs)) if (k.startsWith(pre)) { const head = k.slice(pre.length).split("/")[0]; (groups[head] = groups[head] || []).push(...list); }
+    for (const name of Object.keys(groups).sort((a, b) => a.localeCompare(b))) { const t = folderTile(name, groups[name], () => { libPath = [...libPath, name]; renderLibrary(); }); if (!libPath.length) t.classList.add("big"); g.appendChild(t); }
+    return;
+  }
+  // The library opens on its folders. Good picks is the first folder: the best pieces for this role, and anything the team made.
+  const PICKS = "Good picks", picks = QUICK[addRole].map((k) => A.get("game:" + k)).filter(Boolean);
+  const made = addRole === "player" || addRole === "friend" ? [...A.items.values()].filter((i) => i.src === "made" && i.madeKind !== "house") : addRole === "goal" ? [...A.items.values()].filter((i) => i.src === "made" && i.madeKind === "house") : [];
+  crumb("All the art", []);
+  for (let i = 0; i < libPath.length; i++) { const s = document.createElement("i"); s.textContent = "›"; crumbs.append(s); crumb(libPath[i], libPath.slice(0, i + 1)); }
+  if (libPath[0] === PICKS) { for (const it of [...made, ...picks]) g.appendChild(assetTile(it, addRole)); return; }
+  if (!libPath.length) {
+    const pk = folderTile(PICKS, [...made, ...picks], () => { libPath = [PICKS]; renderLibrary(); }); pk.classList.add("big", "picks"); g.appendChild(pk);
+    for (const f of tops.sort((a, b) => (window.TBLibrary.ORDER.indexOf(a) + 99) % 99 - (window.TBLibrary.ORDER.indexOf(b) + 99) % 99)) { const items = Object.values(tree[f]).flat(); if (items.length) g.appendChild(folderTile(f, items, () => { libPath = [f]; renderLibrary(); })); }
+    return;
+  }
+  const subs = tree[libPath[0]] || {}, inside = libPath.slice(1).join("/"), pre = inside ? inside + "/" : "";
+  if (subs[inside]) { for (const it of subs[inside]) g.appendChild(assetTile(it, addRole)); return; }
+  const groups = {}; for (const [k, list] of Object.entries(subs)) if (k.startsWith(pre)) { const head = k.slice(pre.length).split("/")[0]; (groups[head] = groups[head] || []).push(...list); }
+  const names = Object.keys(groups).sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  if (names.length === 1 && names[0] === "") { for (const it of groups[""]) g.appendChild(assetTile(it, addRole)); return; }
+  for (const name of names) g.appendChild(folderTile(name || "Everything", groups[name], () => { libPath = [...libPath, name]; renderLibrary(); }));
+}
+$("q").oninput = () => { libQ = $("q").value; renderLibrary(); };
+
+// ---------- the panel on the right ----------
+function seg(id, options, value, onpick) {
+  return `<div class="seg" id="${id}">${options.map(([v, n]) => `<button data-v="${v}" class="${v === value ? "on" : ""}">${esc(n)}</button>`).join("")}</div>`;
+}
+function bindSeg(id, onpick) { const s = $(id); if (!s) return; for (const b of s.children) b.onclick = () => onpick(b.dataset.v); }
+function allLayers() { if (!P.scenes || P.scenes.length < 2) return P.layers; return P.scenes.flatMap((r) => (r.id === P.sceneId ? P.layers : r.layers || [])); }
+// The game guard's cone of sight (its DetectionArea polygon), in its own pixels, looking right; 322 px long at range 1.
+const SIGHT_CONE = [[302, 48], [279, 52], [101, 114], [79, 124], [71, 131], [71, 138], [78, 145], [95, 154], [275, 226], [292, 231], [316, 230], [330, 222], [341, 214], [347, 205], [351, 185], [351, 100], [347, 82], [338, 67], [325, 55]].map(([x, y]) => [x - 29.333, y - 132]);
+function checklist() {
+  const L = allLayers(), has = (r) => L.some((l) => roleOf(l) === r), items = L.filter((l) => roleOf(l) === "item").length;
+  const rows = [[has("player"), "A player to move"], [has("goal") || items > 0, "A goal or things to collect"], [has("enemy"), "Something in the way (an enemy)"], [L.some((l) => roleOf(l) === "friend" && l.say), "A friend with something to say"], [!!P.title, "A name for your game"]];
+  return `<div class="check">${rows.map(([ok, t]) => `<span class="${ok ? "ok" : ""}"><i>${ok ? "✓" : ""}</i>${esc(t)}</span>`).join("")}</div>`;
+}
+function renderInspector() {
+  const box = $("insp"), l = selected(); $("toolFlip").disabled = !l; box.style.setProperty("--rc", l ? (ROLE[l.role] || ROLE.scenery).col : "#4697ac"); $("rTitle").textContent = l ? "This piece" : "Your game"; $("rOpen").textContent = l ? "Piece settings" : "Game settings";
+  if (!P) { box.innerHTML = ""; return; }
+  if (!l) {
+    const many = P.scenes && P.scenes.length > 1, others = many ? P.scenes.filter((r) => r.id !== P.sceneId) : [], idx = sceneIndex();
+    const opt = (v, t, cur) => `<option value="${esc(v)}" ${v === (cur || "") ? "selected" : ""}>${esc(t)}</option>`;
+    const nextName = many && P.scenes[idx + 1] ? sceneName(P.scenes[idx + 1]) : null;
+    let scene = `<h3>This scene</h3>
+      <div class="q"><label for="sName">Scene name</label><input type="text" id="sName" maxlength="30" value="${esc(tr(P.sceneName || "Scene " + (idx + 1)))}"><span class="hint err" id="sNameErr" hidden>Another scene already has this name.</span></div>
+      <div class="q"><label for="sStory">Story when players arrive</label><textarea id="sStory" maxlength="300" placeholder="${idx ? "The path leads into the dark mines…" : "Anything to add when the game starts?"}">${esc(P.story || "")}</textarea><span class="hint">${idx ? "Shows the first time the player arrives here. Leave it empty to skip." : "Shows after your game's story, at the start."}</span></div>
+      <div class="ending"><h4>How this scene ends</h4>
+      <div class="q"><label>1. Players finish this scene when they…</label>${seg("gWin", [["", "Let it decide"], ["goal", "Reach the goal"], ["collect", "Collect it all"]], P.win || "")}
+        ${seg("gWin2", [["both", "Collect, then reach the goal"], ["explore", "Just explore"]], P.win || "")}<span class="hint">“Let it decide” picks from what you've added. “Just explore” has no finish: the player leaves by an edge or a portal.</span></div>`;
+    { /* where finishing leads: win, the next scene, a brand-new scene, or any other scene */
+      const nextRec = many ? P.scenes[idx + 1] : null, t = P.then || "auto", now = t === "win" || (t === "auto" && !nextRec) ? "win" : t === "auto" || (nextRec && t === nextRec.id) ? "next" : "other";
+      const target = now === "next" ? nextRec : now === "other" ? P.scenes.find((r) => r.id === t) : null, rest = others.filter((r) => r !== nextRec);
+      const tile = (v, icon, big, small) => `<button data-then="${v}" class="${now === v ? "on" : ""}"><i>${icon}</i><span>${big}<small>${esc(small)}</small></span></button>`;
+      scene += `<div class="q"><label>2. Then…</label><div class="thens" id="sThens">${tile("win", "🏁", "Win the game", "Show the message for winning")}${nextRec ? tile("next", "→", "Go on to the next scene", sceneName(nextRec)) : ""}${tile("new", "+", "Go on to a new scene", "Make one and join it to this ending")}</div>
+        ${rest.length ? `<label class="other">Or go to <select id="sThenOther" class="sel"><option value="">another scene…</option>${rest.map((r) => opt(r.id, sceneName(r), now === "other" ? t : "")).join("")}</select></label>` : ""}
+        ${target ? `<div class="row"><button class="btn small primary" id="sOpenThen">Open ${esc(sceneName(target))} →</button></div>` : ""}</div></div>`;
+    }
+    scene += `<div class="q"><label>Walk off an edge to go to another scene</label><div class="edges">${[["n", "Top"], ["e", "Right"], ["s", "Bottom"], ["w", "Left"]].map(([e, n]) => `<label>${n}<select data-e="${e}" class="sel">${opt("", "A wall: no way out", (P.exits || {})[e])}${others.map((r) => opt(r.id, sceneName(r), (P.exits || {})[e])).join("")}<option value="__new">+ A new scene</option></select></label>`).join("")}</div><span class="hint">Arrows on the edge show players the way. The other scene gets a way back too.</span></div>`;
+    if (many) scene += `<div class="q"><label>How the scene changes</label>${seg("sTrans", [["auto", "Let it decide"], ["fade", "Fade"], ["circle", "Circle"], ["slide", "Slide"]], P.trans || "auto")}<span class="hint">“Let it decide” slides when the player walks off an edge, and fades for portals and finishing.</span></div>
+      <div class="row"><button class="btn small" id="sLeft" ${idx ? "" : "disabled"}>← Move earlier</button><button class="btn small" id="sRight" ${idx < P.scenes.length - 1 ? "" : "disabled"}>Move later →</button><button class="btn small" id="sDel" style="color:#924159">Delete scene</button></div>`;
+    box.innerHTML = scene + `<hr><h3>Your game</h3>
+      <div class="q"><label for="gTitle">Game name</label><input type="text" id="gTitle" maxlength="40" value="${esc(P.title)}" placeholder="Name your game"></div>
+      <div class="q"><label for="gIntro">The story at the start</label><textarea id="gIntro" maxlength="300" placeholder="What's happening? Who are you? What do you need to do?">${esc(P.intro)}</textarea></div>
+      <div class="q"><label for="gWinText">What players see when they win</label><textarea id="gWinText" maxlength="200" placeholder="You made it home!">${esc(P.winText)}</textarea></div>
+      <hr><h3>Checklist</h3>${checklist()}
+      <p class="hint" style="margin:0">Click anything in your world to change it.</p>`;
+    $("gTitle").oninput = (e) => { P.title = e.target.value; syncHeader(); markDirty(); };
+    $("gIntro").oninput = (e) => { P.intro = e.target.value; markDirty(); };
+    $("gWinText").oninput = (e) => { P.winText = e.target.value; markDirty(); };
+    const pickWin = (v) => { snap(); P.win = v; renderInspector(); }; bindSeg("gWin", pickWin); bindSeg("gWin2", pickWin);
+    for (const id of ["gTitle", "gIntro", "gWinText", "sName", "sStory"]) $(id).onfocus = () => snap();
+    const nameErr = (on) => { $("sName").classList.toggle("bad", on); $("sNameErr").hidden = !on; };
+    $("sName").oninput = (e) => { ensureScenes(); const v = e.target.value; if (nameTaken(v, P.sceneId)) { nameErr(true); return; } nameErr(false); P.sceneName = v; renderScenes(); redraw(); markDirty(); };
+    $("sName").onchange = (e) => { /* finished typing: a name already used, or none, gives the scene a free "Scene n" */
+      const v = e.target.value.trim(), taken = nameTaken(v, P.sceneId); if (v && !taken) return;
+      P.sceneName = freeName(P.sceneId, sceneIndex() + 1); e.target.value = tr(P.sceneName); nameErr(false); renderScenes(); redraw(); markDirty();
+      if (taken) toast(tr("Another scene is already called “{v}”. Every scene needs its own name, so this one is called {name}.", { v, name: tr(P.sceneName) }), 5200);
+    };
+    $("sStory").oninput = (e) => { P.story = e.target.value; markDirty(); };
+    for (const b of $("sThens").children) b.onclick = () => {
+      const v = b.dataset.then;
+      if (v === "new") return newScenePicker((kind, tiles) => { const rec = makeScene(kind, tiles); P.then = rec.id; flushScene(); renderInspector(); markDirty(); toast(`${rec.sceneName} made: finishing this scene goes there. Press “Open ${rec.sceneName}” to build it.`, 5200); });
+      else { snap(); P.then = v === "win" ? "win" : "auto"; }
+      renderInspector(); markDirty();
+    };
+    if ($("sThenOther")) $("sThenOther").onchange = (e) => { if (!e.target.value) return; snap(); P.then = e.target.value; renderInspector(); markDirty(); };
+    if ($("sOpenThen")) $("sOpenThen").onclick = () => { const t = P.then && P.then !== "auto" && P.then !== "win" ? P.then : P.scenes[sceneIndex() + 1].id; openScene(t); };
+    bindSeg("sTrans", (v) => { snap(); P.trans = v; renderInspector(); });
+    for (const sl of document.querySelectorAll(".edges select")) sl.onchange = () => {
+      if (sl.value !== "__new") return setExit(sl.dataset.e, sl.value);
+      const e = sl.dataset.e;
+      newScenePicker((kind, tiles) => { const rec = makeScene(kind, tiles); setExit(e, rec.id); renderScenes(); renderInspector();
+        toast(`${rec.sceneName} made: walk off the ${({ n: "top", e: "right", s: "bottom", w: "left" })[e]} edge to get there. Open it from the Scenes strip to build it.`, 5200); });
+    };
+    if ($("sLeft")) { $("sLeft").onclick = () => moveScene(-1); $("sRight").onclick = () => moveScene(1); $("sDel").onclick = deleteScene; }
+    return;
+  }
+  const a = A.get(l.asset), role = roleOf(l), R0 = ROLE[role];
+  let html = `<div class="ihead"><canvas id="iThumb" width="56" height="56"></canvas><div><b>${esc(pretty(a || {}))}</b><span class="pill" style="background:${R0.col}">${esc(R0.name)}</span></div></div>
+    <div class="q"><label>What is it in your game?</label><div class="rolepick" id="iRole">${ROLE_ORDER.map((k) => `<button data-v="${k}" class="${k === role ? "on" : ""}" style="--c:${ROLE[k].col}">${ROLE[k].name}</button>`).join("")}</div><span class="hint">${esc(R0.hint)}</span></div>`;
+  if (role === "player") html += `<div class="q"><label>How fast?</label>${seg("iSpeed", [["slow", "Slow"], ["normal", "Normal"], ["fast", "Fast"]], l.speed || "normal")}</div>`;
+  if (role === "friend") html += `<div class="q"><label for="iSay">What do they say?</label><textarea id="iSay" maxlength="300" placeholder="Hello! Have you seen my lost spools?">${esc(l.say || "")}</textarea><span class="hint">Players see this when they walk up close.</span></div>
+    <div class="q"><label>Do they move?</label>${seg("iBeh", [["stand", "Stand still"], ["wander", "Wander about"]], l.beh === "wander" ? "wander" : "stand")}</div>`;
+  if (role === "enemy") {
+    const n = l.path ? l.path.length : 0;
+    html += `<div class="q"><label>How does it move?</label>${seg("iBeh", [["guard", "Stand guard"], ["wander", "Wander"]], l.beh)}${seg("iBeh2", [["patrol", "Patrol a route"], ["chase", "Chase"]], l.beh)}</div>`;
+    if (l.beh === "patrol") html += `<div class="q"><div class="row"><button class="btn ${routeMode ? "" : "primary"}" id="iRoute">${routeMode ? "Drawing… click the map" : n ? "Add more stops" : "Draw a patrol route"}</button>${n ? `<button class="btn" id="iClearRoute">Clear route</button>` : ""}</div><span class="hint">${n ? `${n} stop${n === 1 ? "" : "s"}. It walks there and back again.` : "Click the map to place stops. It walks from where it stands to each stop and back."}</span></div>`;
+    if (l.beh === "chase") html += `<div class="q"><label for="iRange">How close before it chases? <span class="hint">${l.range || 3} tiles</span></label><input type="range" id="iRange" min="2" max="7" step="1" value="${l.range || 3}"><span class="hint">The red ring shows how far it can see.</span></div>`;
+    html += `<div class="q"><label for="iReach">Catch zone <span class="hint">${l.reach || 1} tile${(l.reach || 1) === 1 ? "" : "s"} wide</span></label><input type="range" id="iReach" min="1" max="5" step="1" value="${l.reach || 1}"><span class="hint">The red box, shown while you build. If the player steps inside it, they go back to the start.</span></div>`;
+    if (l.beh !== "guard") html += `<div class="q"><label>How fast?</label>${seg("iSpeed", [["slow", "Slow"], ["normal", "Normal"], ["fast", "Fast"]], l.speed || "normal")}</div>`;
+    html += `<div class="q"><label><input type="checkbox" id="iSight" ${l.sight ? "checked" : ""}> It can see the player</label><span class="hint">Like Threadbare's Storyvores: a cone of sight in front of it (the yellow shape). Cliffs, Loom walls, trees and houses block its view; water and fences don't. Players can sneak past behind it.</span></div>`;
+    if (l.sight) html += `<div class="q"><label for="iSightR">How far it sees <span class="hint">${l.sightRange || 5} tiles</span></label><input type="range" id="iSightR" min="3" max="8" step="1" value="${l.sightRange || 5}"></div>
+      <div class="q"><label>How fast it notices</label>${seg("iNotice", [["0", "Instantly"], ["0.5", "Quickly"], ["1", "Normal"], ["2", "Slowly"]], String(l.notice == null ? 1 : l.notice))}<span class="hint">A “!” fills above it while it watches. Get out of sight before it's full! Right next to it, it notices at once.</span></div>
+      <div class="q"><label>When it spots the player</label>${seg("iSeen", [["catch", "Back to the start"], ["chase", "It gives chase"]], l.seen === "chase" ? "chase" : "catch")}<span class="hint">${l.beh === "guard" ? "A guard looks the way it faces: use ⇄ Flip to aim it. " : "It looks where it walks. "}If the player slips away, it goes to look where it last saw them.</span></div>`;
+  }
+  if (role === "player" || role === "enemy" || role === "friend") html += movesHTML(a, l, role);
+  if (role === "door") {
+    const others = P.scenes ? P.scenes.filter((r) => r.id !== P.sceneId) : [];
+    html += `<div class="q"><label for="iTo">Where does it lead?</label><select id="iTo" class="sel"><option value="">Nowhere yet</option>${others.map((r) => `<option value="${esc(r.id)}" ${l.to === r.id ? "selected" : ""}>${esc(sceneName(r))}</option>`).join("")}</select>
+      <span class="hint">When the player walks into it, they go to that scene. If that scene has a portal back here, they come out in front of it.</span><button class="btn small" id="iDoorNew">Make a new scene for it</button></div>`;
+  }
+  if (role === "goal") html += `<div class="q"><label for="iWinText">What players see when they get here</label><textarea id="iWinText" maxlength="200" placeholder="You made it home!">${esc(P.winText)}</textarea></div>`;
+  if (role === "scenery") { const solid = l.solid == null ? window.TBPack.defaultSolid(a) : l.solid; html += `<div class="q"><label><input type="checkbox" id="iSolid" ${solid ? "checked" : ""}> Blocks the way</label><span class="hint">Ticked: the player and enemies walk around it.</span></div>`; }
+  html += `<hr><div class="q"><label for="iSize">Size</label><input type="range" id="iSize" min="0.5" max="2.5" step="0.1" value="${l.scale || 1}"></div>
+    <div class="row"><button class="btn" id="iFlip" title="Flip left to right (F)">⇄ Flip</button><button class="btn" id="iCopy">Copy</button></div>
+    <div class="row"><button class="btn" id="iDel" style="color:#924159">Remove</button><button class="btn" id="iDone">Done</button></div>`;
+  box.innerHTML = html;
+  const tc = $("iThumb").getContext("2d"); tc.drawImage(thumb(a, 56), 0, 0);
+  for (const b of $("iRole").children) b.onclick = () => setRole(l, b.dataset.v);
+  bindSeg("iSpeed", (v) => { snap(); l.speed = v; refresh(); });
+  const beh = (v) => { snap(); l.beh = v; if (v !== "patrol") setRouteMode(false); refresh(); if (v === "patrol" && !(l.path && l.path.length)) setRouteMode(true); };
+  bindSeg("iBeh", beh); bindSeg("iBeh2", beh);
+  if ($("iSay")) { $("iSay").onfocus = () => snap(); $("iSay").oninput = (e) => { l.say = e.target.value; redraw(); markDirty(); }; }
+  if ($("iWinText")) { $("iWinText").onfocus = () => snap(); $("iWinText").oninput = (e) => { P.winText = e.target.value; markDirty(); }; }
+  if ($("iRoute")) $("iRoute").onclick = () => setRouteMode(!routeMode);
+  if ($("iClearRoute")) $("iClearRoute").onclick = () => { snap(); l.path = []; refresh(); syncRoute(); };
+  if ($("iRange")) { $("iRange").onpointerdown = () => snap(); $("iRange").oninput = (e) => { l.range = +e.target.value; e.target.previousElementSibling.querySelector(".hint").textContent = l.range + " tiles"; redraw(); markDirty(); }; }
+  if ($("iReach")) { $("iReach").onpointerdown = () => snap(); $("iReach").oninput = (e) => { l.reach = +e.target.value; e.target.previousElementSibling.querySelector(".hint").textContent = l.reach + (l.reach === 1 ? " tile wide" : " tiles wide"); redraw(); markDirty(); }; }
+  bindSeg("iMove", (v) => { movePrev.st = v; movePrev.t0 = performance.now(); bindMoveSeg(); });
+  if ($("iThrows")) $("iThrows").onchange = (e) => { snap(); l.throws = e.target.checked; refresh(); };
+  bindSeg("iEvery", (v) => { snap(); l.throwEvery = +v; refresh(); });
+  bindSeg("iInkCol", (v) => { snap(); l.inkColour = v; refresh(); });
+  for (const c of document.querySelectorAll(".inkoff input")) c.onchange = (e) => { snap(); l.inkOff = { ...(l.inkOff || {}), [c.dataset.k]: e.target.checked }; markDirty(); };
+  if ($("iInkAny")) $("iInkAny").onchange = (e) => { snap(); l.inkAny = e.target.checked; markDirty(); };
+  if ($("iFollow")) $("iFollow").onchange = (e) => { snap(); l.inkFollow = e.target.checked; markDirty(); };
+  if ($("iBeat")) $("iBeat").onchange = (e) => { snap(); l.beat = e.target.checked; markDirty(); };
+  startMoves(a, l, role);
+  if ($("iTo")) $("iTo").onchange = (e) => { snap(); l.to = e.target.value || null; refresh(); };
+  if ($("iDoorNew")) $("iDoorNew").onclick = () => newScenePicker((kind, tiles) => { const from = P.sceneId, door = l.id; newScene(kind, tiles); const id = P.sceneId; const src = P.scenes.find((r) => r.id === from), d = src && (src.layers || []).find((x) => x.id === door); if (d) d.to = id; toast("The portal leads here now. Add a portal back if you like.", 4000); });
+  if ($("iSight")) $("iSight").onchange = (e) => { snap(); l.sight = e.target.checked; refresh(); };
+  if ($("iSightR")) { $("iSightR").onpointerdown = () => snap(); $("iSightR").oninput = (e) => { l.sightRange = +e.target.value; e.target.previousElementSibling.querySelector(".hint").textContent = l.sightRange + " tiles"; redraw(); markDirty(); }; }
+  bindSeg("iNotice", (v) => { snap(); l.notice = +v; refresh(); });
+  bindSeg("iSeen", (v) => { snap(); l.seen = v; refresh(); });
+  if ($("iSolid")) $("iSolid").onchange = (e) => { snap(); l.solid = e.target.checked; markDirty(); };
+  $("iSize").onpointerdown = () => snap(); $("iSize").oninput = (e) => { l.scale = +e.target.value; redraw(); markDirty(); };
+  $("iFlip").onclick = flipSel; $("iCopy").onclick = copySel; $("iDel").onclick = removeSel; $("iDone").onclick = () => select(null);
+}
+
+// ---------- how a character moves: the game's own idle, walk, run, attack and defeat ----------
+const MOVE_NAMES = { idle: "Idle", walk: "Walk", run: "Run", attack: "Attack", defeat: "Defeat" };
+let movePrev = { st: "idle", t0: 0, raf: 0 };
+function movesHTML(a, l, role) {
+  const states = A.actsOf(a), kind = A.kindOf(a);
+  if (!states.length) return `<div class="q"><label>How it moves</label><span class="hint">In Threadbare this character only has an idle animation, so in your game it bobs along when it moves.${role === "player" ? " It can still repel: press <b>Space</b> and it blows the game's air stream." : ""}</span></div>`;
+  if (!states.includes(movePrev.st)) movePrev.st = "idle";
+  const keysHint = role === "player" ? (states.includes("attack") ? "In your game: arrows walk, hold <b>Shift</b> to run, <b>Space</b> repels. If an enemy catches you, you see the Defeat." : "In your game: arrows walk, hold <b>Shift</b> to run, and <b>Space</b> repels with the game's air stream.")
+    : role === "enemy" ? (kind === "vore" ? "It walks on patrol, is alerted, then runs when it chases, and attacks when it catches the player." : "It walks on patrol, runs when it chases, and attacks when it catches the player.") : "It walks when it wanders.";
+  let html = `<div class="q"><label>How it moves</label><canvas id="iMoves" class="moves" width="280" height="150"></canvas>${seg("iMove", states.map((k) => [k, MOVE_NAMES[k]]), movePrev.st)}<span class="hint">The moves from the Threadbare game. ${keysHint}</span></div>`;
+  if (role === "enemy" && kind === "ink" && A.ink) {
+    html += `<div class="q"><label><input type="checkbox" id="iThrows" ${l.throws ? "checked" : ""}> Throws ink at the player</label><span class="hint">Like in Threadbare: it stops, winds up and throws a blob of ink. Players press <b>Space</b> to send the ink back, and ink sent back knocks the InkDrinker out.</span></div>`;
+    if (l.throws) html += `<div class="q"><label>How often?</label>${seg("iEvery", [["3", "Every 3 s"], ["5", "Every 5 s"], ["8", "Every 8 s"]], String(l.throwEvery || 5))}</div>
+      <div class="q"><label>Ink colour</label>${seg("iInkCol", [["own", "Its own"], ["magenta", "Magenta"], ["cyan", "Cyan"], ["gold", "Yellow"]], l.inkColour || "own")}</div>
+      <div class="q"><label><input type="checkbox" id="iFollow" ${l.inkFollow ? "checked" : ""}> The ink follows the player</label><span class="hint">It curves after the player, as in the game's ink combat.</span></div>
+      <div class="q"><label><input type="checkbox" id="iInkAny" ${l.inkAny ? "checked" : ""}> Ink sent back knocks out any enemy</label><span class="hint">Deflect the ink into a patrolling Storyvore, a MemoryMoth or another InkDrinker to knock it out. Storyvores have no fall in Threadbare, so they're splashed and fade away.</span></div>
+      <div class="q"><label>Ink bounces off</label><div class="inkoff">${[["obj", "Objects"], ["water", "Water"], ["cliff", "Cliffs"], ["fence", "Fences"]].map(([k, n]) => `<label><input type="checkbox" data-k="${k}" ${!l.inkOff || l.inkOff[k] !== false ? "checked" : ""}> ${n}</label>`).join("")}</div><span class="hint">Ticked: the ink bounces off it with a splat. Unticked: the ink flies over it. The edge of the world always bounces it back.</span></div>`;
+  }
+  if (role === "enemy" && states.includes("defeat")) html += `<div class="q"><label><input type="checkbox" id="iBeat" ${l.beat === false ? "" : "checked"}> The player can beat it with Space</label><span class="hint">Like in Threadbare, a repel up close knocks it out of the game.</span></div>`;
+  else if (role === "enemy" && kind === "vore") html += `<p class="hint" style="margin:-4px 0 0">Storyvores can't be beaten, just like in Threadbare. Sneak past!</p>`;
+  return html;
+}
+function bindMoveSeg() { const b = $("iMove"); if (b) for (const x of b.children) x.classList.toggle("on", x.dataset.v === movePrev.st); }
+function startMoves(a, l, role) {
+  cancelAnimationFrame(movePrev.raf); movePrev.fit = null; const cv = $("iMoves"); if (!cv) return; movePrev.t0 = performance.now();
+  const x = cv.getContext("2d"); x.imageSmoothingEnabled = false;
+  (function frame(now) {
+    if (!cv.isConnected) return; movePrev.raf = requestAnimationFrame(frame);
+    const f = A.actFrames(a, movePrev.st); x.clearRect(0, 0, cv.width, cv.height); if (!f) return;
+    const tot = f.d.reduce((p, q) => p + q, 0), span = f.loop ? tot : tot + 0.9; let u = (((now - movePrev.t0) / 1000) % span), i = 0;
+    if (!f.loop && u >= tot) i = f.f.length - 1; else { u = u % tot; while (i < f.d.length - 1 && u >= f.d[i]) { u -= f.d[i]; i++; } }
+    const fit = movePrev.fit || (movePrev.fit = A.actsOf(a).reduce((m, k) => { const g = A.actFrames(a, k); return { up: Math.max(m.up, g.oy), down: Math.max(m.down, g.h - g.oy) }; }, { up: 0, down: 0 }));
+    const sc = Math.min(1.3, (cv.height - 8) / (fit.up + fit.down)), ox = cv.width / 2, oy = 4 + fit.up * sc, flip = !!l.flip;
+    x.save();
+    x.translate(ox, oy); x.scale(flip ? -sc : sc, sc); const [fx, fy] = f.f[i]; x.drawImage(f.img, fx, fy, f.w, f.h, -f.ox, -f.oy, f.w, f.h); x.restore();
+    if (movePrev.fire && movePrev.fire.l === l && now >= movePrev.fire.at) previewInk(x, a, l, (now - movePrev.fire.at) / 1000, ox, oy, sc, flip, cv.width);
+  })(movePrev.t0);
+}
+
+// The ink in the preview: the blob leaves the hand, drips its trail and splats at the edge, as in the game.
+const inkTintCache = new Map();
+function inkTinted(im, sx, sy, w, h, rgb) {
+  const k = [im.src, sx, sy, rgb].join(); if (inkTintCache.has(k)) return inkTintCache.get(k);
+  const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d");
+  x.drawImage(im, sx, sy, w, h, 0, 0, w, h); x.globalCompositeOperation = "multiply"; x.fillStyle = `rgb(${rgb})`; x.fillRect(0, 0, w, h);
+  x.globalCompositeOperation = "destination-in"; x.drawImage(im, sx, sy, w, h, 0, 0, w, h); inkTintCache.set(k, c); return c;
+}
+function previewInk(x, a, l, t, ox, oy, sc, flip, W) {
+  const T = window.TBInkTint || {}, own = a.act.set.replace(/^ink_/, ""), tint = (T[l.inkColour && l.inkColour !== "own" ? l.inkColour : own] || [70, 151, 172]).join(",");
+  const dir = flip ? -1 : 1, mx = ox + dir * (131 - a.act.ax) * sc, my = oy + (95 - a.act.ay) * sc, v = 100 * sc;
+  const edge = dir > 0 ? W - 14 : 14, tEdge = Math.abs(edge - (mx + dir * 20 * sc)) / v, bx = mx + dir * (20 * sc + v * Math.min(t, tEdge));
+  x.save(); x.imageSmoothingEnabled = false;
+  for (let k = 0; k < Math.floor(Math.min(t, tEdge) * 3); k++) { const age = t - k / 3; if (age > 1) continue; const px = mx + dir * (20 * sc + v * (k / 3)) - dir * 40 * sc; /* trail droplets, falling */
+    x.drawImage(inkTinted(A.ink.part, 0, Math.min(4, Math.floor(age * 5)) * 32, 32, 32, tint), px - 16 * sc, my + 49 * age * age * sc - 16 * sc, 32 * sc, 32 * sc); }
+  if (t < tEdge) { x.translate(bx, my); x.scale(dir * sc, sc); x.drawImage(inkTinted(A.ink.blob, 0, (Math.floor(t * 10) % 6) * 64, 64, 64, tint), -35, -32); }
+  else if (t - tEdge < 0.8) x.drawImage(inkTinted(A.ink.splat, Math.floor((t - tEdge) * 10) * 32, 0, 32, 32, tint), edge - 16 * sc, my - 16 * sc, 32 * sc, 32 * sc);
+  else movePrev.fire = null;
+  x.restore();
+}
+
+// ---------- header, names and mood ----------
+function syncHeader() { $("teamName").textContent = P.team || "?"; $("gameName").textContent = P.title || tr("Untitled game"); $("sTime").value = P.time; $("sWeather").value = P.weather; if ($("sRegion").options.length) $("sRegion").value = P.region || "standard"; }
+const TIMES = [["dawn", "Dawn"], ["morning", "Morning"], ["midday", "Midday"], ["afternoon", "Afternoon"], ["golden", "Golden hour"], ["dusk", "Dusk"], ["night", "Night"]];
+const WEATHER = [["clear", "Clear"], ["cloudy", "Cloudy"], ["fog", "Fog"], ["rain", "Rain"], ["snow", "Snow"], ["fireflies", "Fireflies"], ["petals", "Petals"]];
+for (const [k, n] of TIMES) $("sTime").add(new Option(n, k)); for (const [k, n] of WEATHER) $("sWeather").add(new Option(n, k));
+$("sTime").onchange = () => { snap(); P.time = $("sTime").value; redraw(); };
+$("sWeather").onchange = () => { snap(); P.weather = $("sWeather").value; redraw(); };
+$("sRegion").onchange = () => { snap(); P.region = $("sRegion").value; P._tc = null; redraw(); };
+function fillRegions() { const s = $("sRegion"); s.innerHTML = ""; const N = A.regionNames, order = ["standard", "inkwell", "sunspun_pale", "weavewatch_wale", "drowsy_downs"]; for (const k of [...order, ...Object.keys(N).filter((k) => !order.includes(k))]) if (N[k]) s.add(new Option(N[k], k)); }
+const modal = (id, on) => $(id).classList.toggle("on", on);
+$("teamChip").onclick = () => { $("nTeam").value = P.team; $("nTitle").value = P.title; modal("mName", true); setTimeout(() => $("nTeam").focus(), 30); };
+$("nCancel").onclick = () => modal("mName", false);
+$("nSave").onclick = () => { snap(); P.team = $("nTeam").value.trim(); P.title = $("nTitle").value.trim(); syncHeader(); renderInspector(); modal("mName", false); };
+function showTab(t) { for (const [b, p, k] of [["tAdd", "pAdd", "add"], ["tGround", "pGround", "ground"], ["tMake", "pMake", "make"]]) { $(b).classList.toggle("on", t === k); $(p).classList.toggle("on", t === k); } if (t === "make") makersInit(); if (t === "add" && tool === "paint") setTool("move"); }
+$("tAdd").onclick = () => showTab("add"); $("tGround").onclick = () => showTab("ground"); $("tMake").onclick = () => showTab("make");
+const menu = $("menu"); $("bMenu").onclick = (e) => { e.stopPropagation(); menu.classList.toggle("on"); }; addEventListener("click", () => menu.classList.remove("on"));
+$("mHelp").onclick = () => modal("helpBox", true); $("hClose").onclick = () => modal("helpBox", false);
+$("mVillage").onclick = () => { const a = document.createElement("a"); a.href = "village.html"; a.target = "_blank"; a.rel = "noopener"; a.click(); };
+
+// ---------- narrow windows: the side panels slide in and out ----------
+const narrowR = () => matchMedia("(max-width:1240px)").matches, narrowL = () => matchMedia("(max-width:820px)").matches;
+function drawer(side, on) { document.body.classList.toggle(side === "l" ? "lOpen" : "rOpen", on); }
+$("lOpen").onclick = () => drawer("l", !document.body.classList.contains("lOpen")); $("lClose").onclick = () => drawer("l", false);
+$("rOpen").onclick = () => drawer("r", !document.body.classList.contains("rOpen")); $("rClose").onclick = () => drawer("r", false);
+// ---------- tips ----------
+const TIPS = ["<b>Tip:</b> press <b>Play</b> often. Try it, change it, try it again.", "<b>Tip:</b> give a friend something to say. It's a great place to tell your story.", "<b>Tip:</b> a patrolling enemy walks there and back. Make players time their run.",
+  "<b>Tip:</b> paint water or cliffs to make the player go the long way round.", "<b>Tip:</b> the Void sends the player back to the start. Use it carefully!", "<b>Tip:</b> try Dusk or Night in the Tiles tab, with fireflies.", "<b>Tip:</b> click anything in your world to change what it is.",
+  "<b>Tip:</b> make your own character in the Tools tab.", "<b>Tip:</b> swap seats with your partner every 10 minutes."];
+let tipI = 0; function nextTip() { $("tip").innerHTML = TIPS[tipI++ % TIPS.length]; } nextTip(); setInterval(nextTip, 14000);
+
+// ---------- keyboard ----------
+addEventListener("keydown", (e) => {
+  const tag = (e.target.tagName || "").toLowerCase(); if (tag === "input" || tag === "textarea" || tag === "select") return;
+  if (document.querySelector(".modal.on")) { if (e.key === "Escape") document.querySelectorAll(".modal.on").forEach((m) => { if (m.id !== "mWelcome") m.classList.remove("on"); }); return; }
+  const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+  if (game) { if (k === "escape") stopGame(); return; }
+  if (mod && k === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (mod && k === "y") { e.preventDefault(); redo(); return; }
+  if (k === "p") { startGame(); return; }
+  if (k === "delete" || k === "backspace") { e.preventDefault(); removeSel(); return; }
+  if (k === "escape") { if (routeMode) setRouteMode(false); else select(null); return; }
+  if (k === "f") { flipSel(); return; }
+  if (k === "v") setTool("move"); if (k === "b") setTool("paint");
+  const l = selected(); if (k.startsWith("arrow") && l) { e.preventDefault(); snap(); const s = e.shiftKey ? 32 : 4, d = { arrowleft: [-s, 0], arrowright: [s, 0], arrowup: [0, -s], arrowdown: [0, s] }[k]; l.x += d[0]; l.y += d[1]; if (l.path) l.path = l.path.map(([x, y]) => [x + d[0], y + d[1]]); refresh(); }
+});
+
+// ---------- play ----------
+async function startGame() {
+  if (game) return stopGame(); if (!P || !A) return;
+  if (!allLayers().some((l) => roleOf(l) === "player")) { toast("Add a player first: pick Player in the Assets tab."); showTab("add"); addRole = "player"; libPath = []; renderRoles(); renderLibrary(); return; }
+  setRouteMode(false);
+  const pkg = window.TBPack.build(P, A, { dataURLs: false }); await window.TBPlay.load(pkg);
+  $("playwrap").classList.add("on"); $("bPlay").textContent = "■ Stop"; $("bPlay").classList.add("stop");
+  game = window.TBPlay.create($("playcv"), pkg, { mode: "play", lang: window.TBi18n && window.TBi18n.lang, start: P.scenes ? sceneIndex() : 0,
+    onScene: (i) => { playingAt = i; renderScenes(); const t = $("scenebar").querySelector(".stab.playing"); if (t) t.scrollIntoView({ block: "nearest", inline: "nearest" }); } }); renderScenes(); /* the first scene was entered before the game was ready */ /* plays from the scene being worked on */ $("playcv").focus && $("playcv").focus();
+}
+function stopGame() { if (!game) return; game.stop(); game = null; playingAt = -1; renderScenes(); $("playwrap").classList.remove("on"); $("bPlay").textContent = "▶ Play"; $("bPlay").classList.remove("stop"); redraw(); }
+$("bPlay").onclick = () => (game ? stopGame() : startGame());
+
+// ---------- download and send ----------
+const fileBase = () => ((P.team || "team") + "-" + (P.title || "game")).replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").toLowerCase() || "threadbare-game";
+async function saveFile(name, blob) {
+  if (downloads) { try { await downloads.save({ filename: name, data: blob }); return true; } catch (e) { return false; } }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return true;
+}
+async function gameHTML() { const pkg = window.TBPack.build(P, A, { dataURLs: true }); return window.TBPack.toHTML(pkg); }
+$("mDownload").onclick = async () => { try { toast("Packing your game…"); const html = await gameHTML(); await saveFile(fileBase() + ".html", new Blob([html], { type: "text/html" })); toast("Saved. Open the file in any browser to play."); } catch (e) { toast("Couldn't pack the game: " + (e.message || e)); } };
+$("bSend").onclick = () => {
+  if (game) stopGame();
+  const t = window.TBPack.thumbnail(P, A, 900), sc = $("sendThumb"); sc.width = t.width; sc.height = t.height; sc.getContext("2d").drawImage(t, 0, 0);
+  $("sendCheck").innerHTML = checklist().replace('<div class="check">', "").replace(/<\/div>$/, ""); $("sendCheck").className = "check";
+  $("sTitle").textContent = `Send “${P.title || "your game"}” to the village`; $("sendMsg").textContent = P.team ? `It goes in as team ${P.team}. You can keep building and send again later.` : "Add a team name first (click the name at the top).";
+  $("sGo").disabled = !P.team; $("sGo").textContent = "Send it!"; $("sendClash").hidden = true; modal("mSend", true);
+  if (P.team) villageCheck();
+};
+// ---------- names in the village ----------
+// No two games in the village share a name, and no two teams do: the village and its hearts go by them. This computer
+// remembers what it has sent, so sending the same game again (or another game by the same team) is never a clash.
+const SENT = "tb_sent", villageKey = (team, title) => nameKey(team) + "|" + nameKey(title || "Untitled game");
+const sentLog = () => { try { return JSON.parse(localStorage.getItem(SENT) || "{}") || {}; } catch (e) { return {}; } };
+function rememberSent(out) {
+  const s = sentLog(), r = s[P.id] || (s[P.id] = { ids: [], keys: [], teams: [] });
+  if (out && out.id) r.ids.push(String(out.id)); r.keys.push(villageKey(P.team, P.title)); r.teams.push(nameKey(P.team));
+  try { localStorage.setItem(SENT, JSON.stringify(s)); } catch (e) { }
+}
+function freeVillageName(base, taken) { base = base.trim().replace(/\s+\d+$/, "") || base; for (let n = 2; ; n++) if (!taken.has(nameKey(base + " " + n))) return base + " " + n; }
+let checking = null;
+async function villageCheck() {
+  if (checking) return checking;
+  return (checking = (async () => {
+    let list = null; try { list = await window.TBPack.list(); } catch (e) { return true; } /* no answer: the send itself will say so */
+    if (!list) return true;
+    const log = sentLog(), mine = log[P.id] || { ids: [], keys: [] }, all = Object.values(log);
+    const ours = (m, recs) => recs.some((r) => (r.ids || []).includes(String(m.id)) || (r.keys || []).includes(villageKey(m.team, m.title)));
+    const otherGames = list.filter((m) => !ours(m, [mine])), otherTeams = list.filter((m) => !ours(m, all) && !all.some((r) => (r.teams || []).includes(nameKey(m.team))));
+    const titles = new Set(otherGames.flatMap((m) => [nameKey(m.title || "Untitled game"), nameKey(tr(m.title || "Untitled game"))])), teams = new Set(otherTeams.map((m) => nameKey(m.team)));
+    const msgs = []; let changed = false;
+    if (P.team && teams.has(nameKey(P.team))) { const was = P.team; P.team = freeVillageName(was, teams); changed = true;
+      msgs.push(tr("Another team in the village is already called “{v}”. Every team needs its own name, so yours is now {name}.", { v: was, name: P.team })); }
+    const myTitle = P.title || tr("Untitled game");
+    if (titles.has(nameKey(myTitle)) || titles.has(nameKey(P.title || "Untitled game"))) { const was = myTitle; P.title = freeVillageName(was, titles); changed = true;
+      msgs.push(tr("Another game in the village is already called “{v}”. Every game needs its own name, so yours is now {name}.", { v: was, name: P.title })); }
+    if (changed) { snap(); syncHeader(); renderInspector(); markDirty();
+      $("sTitle").textContent = `Send “${P.title || "your game"}” to the village`; $("sendMsg").textContent = `It goes in as team ${P.team}. You can keep building and send again later.`;
+      $("sendClash").innerHTML = msgs.map(esc).join("<br>") + "<br><span>" + esc(tr("You can change it by clicking the name at the top.")) + "</span>"; $("sendClash").hidden = false; toast(msgs.join(" "), 6000); }
+    return !changed;
+  })().finally(() => { checking = null; }));
+}
+$("sCancel").onclick = () => modal("mSend", false);
+$("sGo").onclick = async () => {
+  const go = $("sGo"); go.disabled = true; go.textContent = "Sending…"; let html;
+  go.textContent = "Checking the village…"; if (!(await villageCheck())) { go.disabled = false; go.textContent = "Send it!"; return; } /* a name was taken: show the new one before sending */
+  go.textContent = "Sending…";
+  try { html = await gameHTML(); } catch (e) { go.disabled = false; go.textContent = "Send it!"; $("sendMsg").textContent = "Couldn't pack the game: " + (e.message || e); return; }
+  try {
+    const out = await window.TBPack.send(html, { team: P.team, title: P.title }); rememberSent(out); go.textContent = "Sent!";
+    $("sendMsg").innerHTML = "<b>Your game is in the village!</b> Everyone can play it on the big screen. A copy is also saved on this computer.";
+    saveFile(fileBase() + ".html", new Blob([html], { type: "text/html" }));
+    setTimeout(() => { modal("mSend", false); go.disabled = false; go.textContent = "Send it!"; }, 3500);
+  } catch (e) {
+    go.disabled = false; go.textContent = "Try again";
+    const notSet = e.message === "not-set-up", ok = await saveFile(fileBase() + ".html", new Blob([html], { type: "text/html" }));
+    $("sendMsg").innerHTML = (notSet ? "Sending isn't switched on in this copy." : "The village didn't answer, so the internet may be down.") + (ok ? " <b>We saved your game on this computer</b>: ask a facilitator to collect it." : " Ask a facilitator for help.");
+  }
+};
+
+// ---------- new game, welcome and the example ----------
+function confirmDialog(title, text, yes) { $("cTitle").textContent = title; $("cText").textContent = text; modal("mConfirm", true); $("cYes").onclick = () => { modal("mConfirm", false); yes(); }; }
+$("cNo").onclick = () => modal("mConfirm", false);
+$("mNew").onclick = () => confirmDialog("Start a new game?", "This clears the game on this computer so the next team can start fresh. Send or download it first if you want to keep it.", () => { try { localStorage.removeItem(STORE); } catch (e) { } P = blankProject(); undoStack = []; redoStack = []; sel = null; P._tc = null; syncHeader(); renderScenes(); refresh(); welcome(); });
+function welcome() { $("wTeam").value = ""; $("wTitle").value = ""; modal("mWelcome", true); setTimeout(() => $("wTeam").focus(), 50); }
+function startFrom(example) {
+  const team = $("wTeam").value.trim(), title = $("wTitle").value.trim();
+  if (!team) { $("wTeam").focus(); $("wTeam").style.borderColor = "#e76161"; toast("Make up a team name first."); return; }
+  P = example ? exampleProject() : blankProject(); if (!example) { const pl = { id: uidOf(), type: "sprite", asset: firstOf(QUICK.player), x: 260, y: 470, flip: false, scale: 1, opacity: 1, role: "player", speed: "normal" }; if (pl.asset) P.layers.push(pl); }
+  P.team = team; P.title = title || (example ? tr("The Lost Spools") : ""); P._tc = null; undoStack = []; redoStack = []; sel = null;
+  modal("mWelcome", false); syncHeader(); renderScenes(); refresh(); saveLocal(); toast(example ? "Here's a small game to change. Press Play to try it!" : "Your player is ready. Add more in the Assets tab.", 3400);
+}
+$("wExample").onclick = () => startFrom(true); $("wBlank").onclick = () => startFrom(false);
+$("wTeam").onkeydown = (e) => { if (e.key === "Enter") $("wTitle").focus(); }; $("wTitle").onkeydown = (e) => { if (e.key === "Enter") startFrom(false); };
+const firstOf = (keys) => { for (const k of keys) if (A.get("game:" + k)) return "game:" + k; return null; };
+function exampleProject() {
+  const p = blankProject(), T = p._T, C = CELL;
+  p.time = "golden"; p.intro = tr("The Storyvores have scattered the village's spools. Find all three and bring them home to the cottage."); p.winText = tr("Home at last, and the village can start stitching again!"); p.win = "both";
+  for (let x = 0; x < 24; x++) for (let y = 6; y <= 7; y++) T.set("path", x, y, 2); /* a dirt road across the middle */
+  for (let x = 9; x <= 13; x++) for (let y = 0; y <= 4; y++) T.set("water", x, y, 1); /* a pond at the top */
+  for (let x = 14; x <= 17; x++) for (let y = 10; y <= 13; y++) T.set("water", x, y, 1); /* and a stream at the bottom */
+  for (let y = 10; y <= 13; y++) T.set("bridge", 15, y, 1);
+  for (let x = 2; x <= 6; x++) for (let y = 10; y <= 12; y++) T.set("meadow", x, y, 1);
+  const L = (key, x, y, extra = {}) => { const id = "game:" + key; if (!A.get(id)) return; p.layers.push({ id: uidOf(), type: "sprite", asset: id, x, y, flip: false, scale: 1, opacity: 1, role: "scenery", ...extra }); };
+  L("weaver_blue", 2 * C, 7 * C + 20, { role: "player", speed: "normal" });
+  L("townie_44", 5 * C, 5 * C + 30, { role: "friend", say: tr("Oh, thank goodness! The Storyvores took our spools. One is by the pond, one by the stream, and one past the guard. Watch out!") });
+  const vk = A.get("game:en_Storyvore_Blue_Idle") ? "en_Storyvore_Blue_Idle" : "vore_blue";
+  L(vk, 11 * C, 6 * C + 40, { role: "enemy", beh: "patrol", speed: "normal", range: 3, path: [[11 * C, 9 * C + 30]] });
+  const ik = A.get("game:en_InkDrinker_Purple_Idle") ? "en_InkDrinker_Purple_Idle" : "ink_purple";
+  L(ik, 19 * C, 4 * C, { role: "enemy", beh: "chase", speed: "slow", range: 3 });
+  L("spool", 8 * C, 3 * C, { role: "item" }); L("spool", 15 * C + 32, 9 * C + 10, { role: "item" }); L("spool", 20 * C, 11 * C, { role: "item" });
+  L("house_1", 21 * C + 20, 6 * C + 10, { role: "goal" });
+  for (const [k, x, y] of [["tree_green", 1, 2], ["tree_blue", 3, 1], ["tree_purple", 15, 2], ["tree_yellow", 23, 2], ["tree_green", 7, 12], ["tree_blue", 22, 13], ["bush", 6, 3], ["rock", 18, 8], ["flower", 3, 11], ["flower", 5, 12], ["sign", 8, 7]]) L(k, x * C + 32, y * C + 50);
+  return p;
+}
+
+// ---------- makers: Threadlings and houses ----------
+const MK = { t: null, h: null, tOut: null, hOut: null, ready: false };
+const TLABEL = { legs: "Legs", body: "Body", head: "Head", hair: "Hair", hat: "Hat", skin: "Skin", hairColour: "Hair colour", cloth: "Clothes" };
+const partName = (k) => k.replace(/^townie-\w+?_0*(\d+).*$/, "Style $1");
+function field(label, el) { const lb = document.createElement("label"); lb.textContent = label; return [lb, el]; }
+function mkSelect(label, options, value, onchange, none) {
+  const s = document.createElement("select"); if (none) s.add(new Option(none, ""));
+  const groups = new Map();
+  for (const [v, n, g] of options) { if (!g) { s.add(new Option(n, v)); continue; } if (!groups.has(g)) { const og = document.createElement("optgroup"); og.label = g; groups.set(g, og); s.appendChild(og); } groups.get(g).appendChild(new Option(n, v)); }
+  s.value = value == null ? "" : value; s.onchange = () => onchange(s.value || null); return field(label, s);
+}
+function mkPreview(box, out, scale) {
+  box.innerHTML = ""; if (!out) { box.textContent = "Nothing to show."; return; }
+  const c = out.canvas, k = Math.max(1, Math.min(scale, Math.floor(140 / c.height))), v = document.createElement("canvas"); v.width = c.width * k; v.height = c.height * k;
+  const x = v.getContext("2d"); x.imageSmoothingEnabled = false; x.drawImage(c, 0, 0, v.width, v.height); box.appendChild(v);
+}
+function makersInit() {
+  if (MK.ready || !A) return; MK.ready = true; const M = window.TBMakers;
+  if (A.townie) { MK.t = M.randomThreadling(A.townie, Date.now() & 0xffffff); renderT(); } else $("tPrev").textContent = "The Threadling parts didn't load.";
+  try { MK.h = M.randomHouse(A, (Date.now() >> 3) & 0xffffff, {}); renderH(); } catch (e) { $("hPrev").textContent = "The house parts didn't load."; }
+  $("tRoll").onclick = () => { MK.t = M.randomThreadling(A.townie, (Math.random() * 1e9) | 0, { facing: MK.t.facing }); renderT(); };
+  $("tFacing").onclick = () => { MK.t.facing = MK.t.facing === "right" ? "left" : "right"; renderT(); };
+  $("hRoll").onclick = () => { MK.h = M.randomHouse(A, (Math.random() * 1e9) | 0, { flip: MK.h.flip }); renderH(); };
+  $("tAsPlayer").onclick = async () => { const id = await keepMade("threadling"); if (id) { addAsset(id, "player"); showTab("add"); } };
+  $("tAsFriend").onclick = async () => { const id = await keepMade("threadling"); if (id) { addAsset(id, "friend"); showTab("add"); } };
+  $("hAsGoal").onclick = async () => { const id = await keepMade("house"); if (id) { addAsset(id, "goal"); showTab("add"); } };
+  $("hAsScenery").onclick = async () => { const id = await keepMade("house"); if (id) { addAsset(id, "scenery"); showTab("add"); } };
+}
+function renderT() {
+  const T = A.townie, o = window.TBMakers.threadlingOptions(T), t = MK.t, f = $("tFields"); f.innerHTML = "";
+  const set = (k) => (v) => { t[k] = v; renderT(); };
+  for (const k of ["legs", "body", "head", "hair"]) f.append(...mkSelect(TLABEL[k], o[k].map((v) => [v, partName(v)]), t[k], set(k)));
+  f.append(...mkSelect("Hat", o.hat.map((v) => [v, partName(v)]), t.hat, set("hat"), "No hat"));
+  for (const [k, list] of [["skin", o.skin], ["hairColour", o.hairColour], ["cloth", o.cloth]]) f.append(...mkSelect(TLABEL[k], list.map((v) => [v, v[0].toUpperCase() + v.slice(1)]), t[k], set(k)));
+  MK.tOut = window.TBMakers.drawThreadling(T, A.townieSheet, t); mkPreview($("tPrev"), MK.tOut, 4);
+}
+function renderH() {
+  const M = window.TBMakers, H = M.houseParts(A), h = MK.h, mat = h.material, f = $("hFields"); f.innerHTML = "";
+  if (!libTree) libraryTree();
+  const opts = (list) => (list || []).map((i) => [i.id, window.TBLibrary.nameOf(i).replace(/_/g, " ")]);
+  const set = (k) => (v) => { h[k] = v; renderH(); };
+  f.append(...mkSelect("House", opts(H.shells[mat]), h.shell, set("shell")));
+  f.append(...mkSelect("Door", opts(H.doors[mat]), h.door, set("door")));
+  f.append(...mkSelect("Window", opts(H.windows[mat]), h.window, set("window")));
+  f.append(...mkSelect("Window box", opts(H.boxes), h.box, set("box"), "None"));
+  f.append(...mkSelect("Ivy", opts(H.ivy), h.ivy, set("ivy"), "None"));
+  MK.hOut = M.drawHouse(A, h); mkPreview($("hPrev"), MK.hOut, 2);
+}
+async function registerImport(id, name, url, m = {}) {
+  const img = new Image(); img.src = url; await img.decode();
+  A.items.set(id, { id, src: "made", key: id.slice(id.indexOf(":") + 1), img, x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight, ax: m.ax != null ? m.ax : img.naturalWidth / 2, ay: m.ay != null ? m.ay : img.naturalHeight - 4, frames: 1, name, display: name, cat: m.kind === "house" ? "Houses" : "Threadlings", madeKind: m.kind, folder: ["Generated", m.kind === "house" ? "Houses" : "Threadlings"] });
+}
+async function keepMade(kind) {
+  const out = kind === "house" ? MK.hOut : MK.tOut; if (!out) return null;
+  const url = out.canvas.toDataURL("image/png"); let h = 0; for (let i = 0; i < url.length; i += 7) h = (h * 31 + url.charCodeAt(i)) | 0;
+  const id = "made:" + kind + "_" + (h >>> 0).toString(36);
+  if (!A.get(id)) { const base = kind === "house" ? "Our house " : "Our Threadling ", used = new Set([...A.items.values()].filter((i) => i.src === "made").map((i) => nameKey(i.name))); let n = 1; while (used.has(nameKey(base + n))) n++; const name = base + n, /* never two with one name */ meta = { name, url, ax: out.ax, ay: out.ay, kind }; await registerImport(id, name, url, meta); P.imports[id] = meta; libTree = null; renderLibrary(); markDirty(); }
+  return id;
+}
+
+// ---------- start ----------
+(async function start() {
+  try { A = await window.TBAssets.load(""); } catch (e) { $("loading").textContent = "Couldn't load the Threadbare art. Check the internet and reload the page."; console.error(e); return; }
+  fillRegions();
+  let saved = null; try { saved = JSON.parse(localStorage.getItem(STORE) || "null"); } catch (e) { }
+  if (saved && saved.terrain) { for (const [id, m] of Object.entries(saved.imports || {})) { try { await registerImport(id, m.name, m.url, m); } catch (e) { } } P = load(saved); fixSceneNames(); }
+  else P = blankProject();
+  P._tc = null; $("loading").remove(); renderRoles(); renderLibrary(); syncHeader(); renderScenes(); fit(); refresh();
+  if (!saved || !saved.team) welcome();
+  if (window.TBi18n) window.TBi18n.onChange(() => { libTree = null; renderRoles(); renderLibrary(); renderScenes(); refresh(); syncHeader(); }); /* EN ⇄ ES: rebuild the panels, redraw the badges */
+  if (A.later) A.later.then(() => { libTree = null; renderLibrary(); redraw(); });
+  if (A.ensureMotion && !/[?&]still\b/.test(location.search)) A.ensureMotion().then((ok) => { motionReady = !!ok; redraw(); });
+  if (window.claude && window.claude.use) { try { downloads = await window.claude.use("downloads"); } catch (e) { downloads = null; } }
+})();

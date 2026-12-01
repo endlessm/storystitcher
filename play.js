@@ -1,0 +1,604 @@
+/* StoryStitcher game engine. Plays one game package on a canvas: the player, friends, enemies, collectibles and a goal.
+   The same file runs inside the editor (Play), inside every downloaded game, and on the village page (small, moving
+   previews and full-screen play). It needs nothing else: a package carries its own pictures. */
+(function (global) {
+  "use strict";
+  const CELL = 64, TAU = Math.PI * 2;
+  const loadImg = (src) => new Promise((res, rej) => {
+    if (!src || typeof src !== "string") return res(src); /* already a canvas or image */
+    const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("A picture in this game didn't load.")); i.src = src;
+  });
+  // Turns the package's pictures (data URLs) into images. Returns the same package, ready to play.
+  // A game is one or more scenes sharing one sheet of pictures. Games made before scenes are one scene.
+  async function load(pkg) {
+    if (pkg._ready) return pkg;
+    if (!pkg.scenes) { const one = { ...pkg }; delete one.atlas; pkg.scenes = [one]; }
+    const [atlas, ...bgs] = await Promise.all([loadImg(pkg.atlas), ...pkg.scenes.map((sc) => loadImg(sc.bg))]);
+    pkg._atlas = atlas; pkg.scenes.forEach((sc, i) => { sc._bg = bgs[i]; }); pkg._ready = true; return pkg;
+  }
+  const rnd = (seed) => { let a = seed >>> 0 || 1; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+  const BLOBS = {};
+  function blob(rgb) {
+    if (BLOBS[rgb]) return BLOBS[rgb];
+    const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d"), g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, `rgba(${rgb},1)`); g.addColorStop(0.45, `rgba(${rgb},0.45)`); g.addColorStop(1, `rgba(${rgb},0)`); x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+    return (BLOBS[rgb] = c);
+  }
+  function wrapText(ctx, text, maxW) {
+    const out = []; for (const para of String(text || "").split(/\n/)) {
+      let line = ""; for (const w of para.split(/\s+/)) { const t = line ? line + " " + w : w; if (ctx.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t; }
+      out.push(line);
+    }
+    return out.filter((l, i, a) => l || i < a.length - 1).slice(0, 8);
+  }
+
+  // mode: "play" (keyboard, messages, winning) or "attract" (a small preview: everything moves, nobody plays).
+  function create(canvas, pkg, opts = {}) {
+    const mode = opts.mode || "play", attract = mode === "attract";
+    if (!pkg.scenes) { const one = { ...pkg }; pkg.scenes = [one]; }
+    const SCENES = pkg.scenes, ctx = canvas.getContext("2d");
+    // The game's own words, in English or Spanish (opts.lang from the page showing it, or the language it was made in).
+    // Spanish follows Threadbare's own translation. What teams wrote (titles, stories, friends' words) stays as written.
+    const ES = (opts.lang || pkg.lang) === "es", T = (en, es) => (ES ? es : en);
+    const sceneName = (n) => (ES && /^Scene \d+$/.test(n || "") ? n.replace("Scene", "Escena") : n || "");
+    let si = 0, SC = SCENES[0], W = SC.W, H = SC.H, G = SC.grid;
+    const R = rnd((SC.seed || pkg.seed || 7) * 31 + 5);
+    const frames = pkg.frames, anims = pkg.anims;
+    // ---------- the world ----------
+    const cellAt = (x, y) => { const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL); if (cx < 0 || cy < 0 || cx >= G.cols || cy >= G.rows) return 1; return +G.cells[cy * G.cols + cx] || 0; };
+    const solidsOf = (sprites) => sprites.filter((s) => s.role === "scenery" && s.solid).map((s) => { const fw = s.foot ? s.foot[0] : 40, fh = s.foot ? s.foot[1] : 24; return { x0: s.x - fw / 2, y0: s.y - fh, x1: s.x + fw / 2, y1: s.y + 2 }; });
+    let solids = [];
+    const blockedAt = (x, y) => cellAt(x, y) === 1 || solids.some((b) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1);
+    const FOOT = 14;
+    const blocked = (x, y) => blockedAt(x - FOOT, y) || blockedAt(x + FOOT, y) || blockedAt(x, y - FOOT * 0.6) || blockedAt(x, y + 2);
+    // ---------- the cast ----------
+    let S = [], player = null, items = [], goals = [], enemies = [], friends = [], doors = [], win = "explore";
+    // ---------- actions: idle, walk, run, attack and defeat, as the game plays them ----------
+    const anOf = (s, st) => (s.acts && s.acts[st] != null ? anims[s.acts[st]] : null), has = (s, st) => !!anOf(s, st);
+    const lenOf = (an) => an.total || (an.total = an.d.reduce((a, b) => a + b, 0));
+    // The pose a character wants this moment. A throw, a repel or a fall plays to its end first; a fall is never undone.
+    function pose(s, st) {
+      if (s.st === st || s.st === "defeat") return;
+      const cur = anOf(s, s.st); if (cur && cur.once && s.stT < lenOf(cur)) return;
+      if (!has(s, st)) st = st === "run" && has(s, "walk") ? "walk" : "idle";
+      if (s.st !== st) { s.st = st; s.stT = 0; }
+    }
+    const act = (s, st, from = 0) => { if (has(s, st)) { s.st = st; s.stT = from; return true; } return false; };
+    const faceTo = (s, x) => { s.flip = x < s.x ? !s.f0faceLeft : s.f0faceLeft; };
+    // ---------- scenes ----------
+    // Each scene keeps its own cast while the game runs, so things collected stay collected and beaten enemies stay beaten
+    // when the player comes back. The player is the scene's own player piece, or the one from the scene before.
+    let SS = [], tr = null, doorArmed = true, introT = null, visited = new Set();
+    function castOf(i, prevPlayer) {
+      if (SS[i]) return SS[i];
+      const sc = SCENES[i], cast = sc.sprites.map((s, k) => ({ ...s, i: k, x0: s.x, y0: s.y, sx: s.x, sy: s.y, f0: !!s.flip, hidden: false, t: R() * 5, tx: s.x, ty: s.y, pi: 0, pd: 1, moving: false, ph: R(), st: "idle", stT: 0 }));
+      for (const s of cast) s.f0faceLeft = !!s.flip; /* a piece placed facing left keeps facing the way it walks */
+      let pl = cast.find((s) => s.role === "player");
+      if (!pl && prevPlayer) { pl = { ...prevPlayer, i: -1, sx: sc.W / 2, sy: sc.H / 2, dead: false, gone: false }; cast.push(pl); }
+      const its = cast.filter((s) => s.role === "item"), gls = cast.filter((s) => s.role === "goal");
+      return (SS[i] = { S: cast, player: pl, items: its, goals: gls, enemies: cast.filter((s) => s.role === "enemy"), friends: cast.filter((s) => s.role === "friend"), doors: cast.filter((s) => s.role === "door"),
+        win: sc.win || (gls.length ? (its.length ? "both" : "goal") : its.length ? "collect" : "explore"), got: 0, solids: solidsOf(sc.sprites) });
+    }
+    function useScene(i, prevPlayer) {
+      if (SS[si]) SS[si].got = got;
+      si = i; SC = SCENES[i]; W = SC.W; H = SC.H; G = SC.grid;
+      const c = castOf(i, prevPlayer); ({ S, player, items, goals, enemies, friends, doors, win, solids } = c); got = c.got;
+      canvas.style.filter = SC.sat && SC.sat !== 1 ? `saturate(${SC.sat}) contrast(1.03)` : "";
+      if (opts.onScene) try { opts.onScene(i); } catch (e) { } /* the editor lights up the scene being played */
+    }
+    // somewhere the player can stand near (x, y)
+    function clearSpot(x, y) {
+      const ok = (px, py) => px > 14 && px < W - 14 && py > 10 && py < H - 4 && !blocked(px, py) && cellAt(px, py) !== 2;
+      if (ok(x, y)) return [x, y];
+      for (let r = 8; r < 400; r += 8) for (let k = 0; k < 16; k++) { const a = (k / 16) * TAU, px = x + Math.cos(a) * r, py = y + Math.sin(a) * r; if (ok(px, py)) return [px, py]; }
+      return [x, y];
+    }
+    // Arrive in scene i: across from the edge walked off, in front of the door back to where the player came from, or at
+    // the scene's own start. Getting caught sends the player back to where they arrived.
+    function enter(i, o = {}) {
+      const from = si, prev = player; useScene(i, prev);
+      if (!player) return;
+      let ax = null, ay = null;
+      if (o.edge && prev) [ax, ay] = { e: [22, prev.y], w: [W - 22, prev.y], s: [prev.x, 26], n: [prev.x, H - 10] }[o.edge];
+      else if (o.door) { const back = doors.find((d) => d.to === from); if (back) { ax = back.x; ay = back.y + 56; } }
+      if (ax == null) { ax = player.sx; ay = player.sy; }
+      if (o.edge && prev) { ax = Math.max(0, Math.min(W, ax)); ay = Math.max(0, Math.min(H, ay)); }
+      [ax, ay] = clearSpot(ax, ay);
+      player.x0 = ax; player.y0 = ay; if (prev && prev !== player) player.f0 = prev.flip;
+      doorArmed = false; blobs = []; splats = []; inkDrops = []; sparks = []; talking = null; msg = null;
+      resetRun(); if (prev && o.edge) player.flip = prev.flip;
+    }
+    // Leave this scene for scene `to`, with one of the transitions: fade, circle (closing on the player) or slide.
+    function go(to, o = {}) {
+      if (!SCENES[to] || tr) return;
+      let how = SC.trans && SC.trans !== "auto" ? SC.trans : o.edge ? "slide" : "fade";
+      if (attract) how = "cut";
+      tr = { t: 0, how, dir: o.edge || "e", to, o, swapped: false, cx: player ? player.x : W / 2, cy: player ? player.y - 30 : H / 2, half: how === "circle" ? 0.45 : how === "slide" ? 0 : 0.35 };
+      tr.dur = how === "slide" ? 0.55 : how === "cut" ? 0 : tr.half * 2;
+      if (how === "slide") { tr.snap = document.createElement("canvas"); tr.snap.width = canvas.width; tr.snap.height = canvas.height; tr.snap.getContext("2d").drawImage(canvas, 0, 0); swap(); }
+      if (how === "cut") { swap(); tr = null; afterArrive(); return; }
+      state = "trans";
+    }
+    function swap() { tr.swapped = true; enter(tr.to, tr.o); }
+    function afterArrive() {
+      const first = !visited.has(si); visited.add(si);
+      if (first && SC.story && !attract) { introT = { title: sceneName(SC.name), by: "", text: SC.story, go: T("Press an arrow key to carry on", "Pulsa una flecha para seguir") }; state = "intro"; }
+      else state = "run";
+    }
+    // Finishing a scene (its goal, or everything collected) goes on to the next scene, to a scene of its own choosing,
+    // or wins the game.
+    function finishScene() {
+      const t = SC.then, to = t === -1 ? -1 : t == null ? (si + 1 < SCENES.length ? si + 1 : -1) : t;
+      if (to < 0 || !SCENES[to]) return won(); go(to, { finish: true });
+    }
+    const gameIntro = () => ({ title: pkg.title || T("A Threadbare story", "Una historia de Threadbare"), by: pkg.team ? T("by ", "de ") + pkg.team : "", text: [pkg.intro, SCENES[0].story].filter(Boolean).join("\n\n"), go: T("Press an arrow key to start", "Pulsa una flecha para empezar") });
+    let caughtUntil = 0, tapAct = false, got = 0, tries = 0, state = attract ? "run" : "intro", msg = null, msgUntil = 0, shake = 0, wonAt = 0, sparks = [], talking = null, keys = {}, last = 0, raf = 0, time = 0, alive = true;
+    const say = (text, secs = 2.2) => { msg = text; msgUntil = time + secs; };
+    function resetRun() {
+      blobs = []; for (const s of S) { s.inkT = null; s.throwing = false; s.repT = null; s.aware = 0; s.hunt = null; s.seeing = false; s.dir = null; s.alertT = -9; }
+      for (const s of S) { if (s.dead) continue; s.x = s.x0; s.y = s.y0; s.flip = s.f0; s.pi = 0; s.pd = 1; s.moving = false; s.tx = s.x0; s.ty = s.y0; s.chasing = false; s.alertUntil = 0; s.st = "idle"; s.stT = 0; }
+    }
+    // opts.start: the editor plays from the scene being worked on; everything else starts at the first scene.
+    const START = Math.max(0, Math.min(SCENES.length - 1, opts.start || 0));
+    function restart() {
+      SS = []; visited = new Set([START]); si = START; tr = null;
+      let prev = null; for (let j = START; j >= 0 && !prev; j--) prev = castOf(j, null).player; /* a scene with no player of its own borrows one */
+      useScene(START, prev); if (player) { player.x0 = player.sx; player.y0 = player.sy; }
+      blobs = []; resetRun(); got = 0; tries = 0; sparks = []; introT = START ? { title: sceneName(SC.name), by: pkg.title || "", text: SC.story || "", go: T("Press an arrow key to start", "Pulsa una flecha para empezar") } : gameIntro(); state = attract ? "run" : "intro"; msg = null; wonAt = 0;
+    }
+    // ---------- input ----------
+    const KEY = { arrowup: "u", w: "u", arrowdown: "d", s: "d", arrowleft: "l", a: "l", arrowright: "r", d: "r" };
+    const onKey = (down) => (e) => {
+      if (attract) return; const tag = (e.target && e.target.tagName || "").toLowerCase(); if (tag === "input" || tag === "textarea") return;
+      const k = KEY[e.key.toLowerCase()];
+      if (k) { keys[k] = down; e.preventDefault(); if (down && state === "intro") state = "run"; }
+      if (e.key === "Shift") keys.run = down; /* hold Shift to run, as in the game */
+      if ((e.key === " " || e.key.toLowerCase() === "x") && state === "run") { keys.act = down; e.preventDefault(); return; } /* Space repels */
+      if (down && (e.key === " " || e.key === "Enter")) { if (state === "intro") { state = "run"; e.preventDefault(); } else if (state === "won") { restart(); e.preventDefault(); } }
+      if (down && e.key.toLowerCase() === "r" && state === "won") restart();
+    };
+    const kd = onKey(true), ku = onKey(false);
+    if (!attract) { addEventListener("keydown", kd); addEventListener("keyup", ku); }
+    // on-screen arrows for touch screens: press and hold on the canvas, the player walks that way
+    let pointer = null;
+    if (!attract) {
+      canvas.addEventListener("pointerdown", (e) => {
+        if (state === "intro") state = "run"; else if (state === "won") restart();
+        else if (state === "run" && player) { const r = canvas.getBoundingClientRect(), [wx, wy] = toWorld(e.clientX - r.left, e.clientY - r.top); if (Math.hypot(wx - player.x, wy - (player.y - 30)) < 50) { tapAct = true; return; } } /* tap the player to repel */
+        pointer = e;
+      });
+      canvas.addEventListener("pointermove", (e) => { if (pointer) pointer = e; });
+      const up = () => { pointer = null; }; canvas.addEventListener("pointerup", up); canvas.addEventListener("pointerleave", up);
+    }
+    // ---------- movement ----------
+    function moveTo(s, nx, ny, solidCheck = true) {
+      const okX = !solidCheck || !blocked(nx, s.y), okY = !solidCheck || !blocked(okX ? nx : s.x, ny);
+      if (okX) s.x = nx; if (okY) s.y = ny; return okX || okY;
+    }
+    function step(s, tx, ty, speed, dt) {
+      const dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy); if (d < 2) { s.moving = false; return true; }
+      const v = Math.min(d, speed * dt), moved = moveTo(s, s.x + (dx / d) * v, s.y + (dy / d) * v, true);
+      if (Math.abs(dx) > 1) s.flip = dx < 0 ? !s.f0faceLeft : s.f0faceLeft; s.moving = moved; return !moved;
+    }
+    const SPEED = { slow: 0.65, normal: 1, fast: 1.45 };
+    function update(dt) {
+      time += dt; for (const s of S) { s.t += dt; s.stT += dt; if (s.repT != null) s.repT += dt; }
+      inkFx(dt);
+      sparks = sparks.filter((p) => (p.life -= dt) > 0); for (const p of sparks) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 260 * dt; }
+      if (state === "caught") { if (time >= caughtUntil) { resetRun(); state = "run"; } return; }
+      if (state === "trans") { tr.t += dt; if (!tr.swapped && tr.t >= tr.half) swap(); if (tr.t >= tr.dur) { tr = null; afterArrive(); } return; }
+      if (state === "won" || state === "intro") { if (state === "intro" && attract) state = "run"; animateIdle(dt); return; }
+      // the player
+      if (player && !attract) {
+        let ix = (keys.r ? 1 : 0) - (keys.l ? 1 : 0), iy = (keys.d ? 1 : 0) - (keys.u ? 1 : 0);
+        if (pointer && !ix && !iy) { const r = canvas.getBoundingClientRect(), [wx, wy] = toWorld(pointer.clientX - r.left, pointer.clientY - r.top), dx = wx - player.x, dy = wy - player.y; if (Math.hypot(dx, dy) > 12) { ix = dx; iy = dy; } }
+        const n = Math.hypot(ix, iy), running = !!keys.run;
+        if (n) { const v = 210 * (SPEED[player.speed] || 1) * (running ? RUN : 1) * dt; moveTo(player, player.x + (ix / n) * v, player.y + (iy / n) * v); if (ix) player.flip = ix < 0 ? !player.f0faceLeft : player.f0faceLeft; player.moving = true; pose(player, running ? "run" : "walk"); }
+        else { player.moving = false; pose(player, "idle"); }
+        // walking off an edge that leads to another scene
+        if (n && SC.exits) { const ex = SC.exits, e = ix > 0 && player.x >= W - 18 ? "e" : ix < 0 && player.x <= 18 ? "w" : iy > 0 && player.y >= H - 8 ? "s" : iy < 0 && player.y <= 14 ? "n" : null;
+          if (e && ex[e] != null && SCENES[ex[e]]) return go(ex[e], { edge: e }); }
+        // repel, for every player (the game's PlayerRepel): 0.6 s, the air stream blowing from 0.3 s to the end. A fresh
+        // press skips the wind-up; holding it repels again and again. A StoryWeaver swings its needle as it does.
+        const rep = anOf(player, "attack");
+        if (keys.act || tapAct) {
+          if (player.repT == null) { player.repT = 0.3; player.hit = false; if (rep) act(player, "attack", rep.s0 || 0.3); }
+          else if (player.repT >= 0.6) { player.repT = 0; player.hit = false; if (rep) act(player, "attack", 0); }
+        }
+        tapAct = false;
+        if (player.repT != null) {
+          if (player.repT >= 0.3 && !player.hit) { player.hit = true; repel(); }
+          if (player.repT >= 0.3 && player.repT <= 0.6) repelInk();
+          if (player.repT > 0.6 && !keys.act) player.repT = null;
+        }
+        if (cellAt(player.x, player.y) === 2) return caught(T("The Void pulled you back to the start!", "¡El Void te devolvió al inicio!"));
+      }
+      animateIdle(dt);
+      // enemies
+      for (const e of enemies) {
+        if (e.dead) { const dl = has(e, "defeat") ? lenOf(anOf(e, "defeat")) : 0; if (e.stT > dl + 1) e.gone = true; continue; }
+        const sp = 115 * (SPEED[e.speed] || 1), range = (e.range || 3) * CELL, near = player && Math.hypot(player.x - e.x, player.y - e.y) < range;
+        const beh = e.beh || "guard";
+        const lx = e.x, ly = e.y;
+        if (e.ink && player && inkTurn(e, dt)) { /* stops to throw its ink, as the game's InkDrinker does */ }
+        else if (e.hunt && !attract) huntStep(e, sp, dt); /* chasing what it saw, or looking where it last saw the player */
+        else if (beh === "chase" && near && !attract) {
+          if (!e.chasing && e.kind === "vore" && act(e, "attack")) { e.alertUntil = time + lenOf(anOf(e, "attack")); e.moving = false; } /* a Storyvore is alerted first */
+          e.chasing = true;
+          if (time < e.alertUntil) faceTo(e, player.x); else { step(e, player.x, player.y, sp * 1.15, dt); pose(e, e.moving ? "run" : "idle"); }
+        }
+        else if (beh === "chase") { e.chasing = false; step(e, e.x0, e.y0, sp * 0.8, dt); pose(e, e.moving ? "walk" : "idle"); }
+        else if (beh === "patrol" && e.path && e.path.length) {
+          const pts = [[e.x0, e.y0], ...e.path], t = pts[e.pi];
+          const stuck = step(e, t[0], t[1], sp, dt);
+          if (Math.hypot(t[0] - e.x, t[1] - e.y) < 4 || stuck) { if (e.pi + e.pd >= pts.length || e.pi + e.pd < 0) e.pd = -e.pd; e.pi += e.pd; }
+          pose(e, e.moving ? "walk" : "idle");
+        } else if (beh === "wander") { wander(e, sp * 0.7, dt); pose(e, e.moving ? "walk" : "idle"); }
+        else if (beh === "guard") { if (player && !attract && !e.sight) faceTo(e, player.x); pose(e, "idle"); } /* a guard that can see keeps looking the way it was placed */
+        if (e.sight && player && !attract && look(e, lx, ly, dt)) return;
+        const half = (e.reach || 1) * CELL / 2; /* the catch zone: a box 1 to 5 tiles wide around the enemy */
+        if (player && !attract && Math.abs(player.x - e.x) < half && Math.abs(player.y - (e.y - 16)) < half) return caught(e.catchText || T("Caught! Back to the start.", "¡Atrapado! Vuelves al inicio."), e);
+      }
+      if (blobs.length && inkFly(dt)) return;
+      for (const f of friends) { if (f.beh === "wander") wander(f, 70, dt); pose(f, f.moving ? "walk" : "idle"); }
+      if (!player || attract) return;
+      // friends talk when the player comes close
+      talking = null; let best = 120;
+      for (const f of friends) { const d = Math.hypot(player.x - f.x, player.y - f.y); if (d < best && f.say) { best = d; talking = f; } }
+      // collectibles
+      for (const it of items) if (!it.hidden && Math.hypot(player.x - it.x, player.y - (it.y - 10)) < 42) {
+        it.hidden = true; got++; for (let k = 0; k < 14; k++) sparks.push({ x: it.x, y: it.y - 20, vx: (R() - 0.5) * 240, vy: -R() * 260 - 60, life: 0.6 + R() * 0.4, c: k % 2 ? "#e5d550" : "#fffbd8" });
+        if (got === items.length && win === "collect") return finishScene(); say(got === items.length ? T("You found them all!", "¡Los encontraste todos!") : T(`Found ${got} of ${items.length}`, `Encontraste ${got} de ${items.length}`), 1.6);
+      }
+      // the goal
+      for (const g of goals) {
+        const r = g.box || [60, 60], inside = player.x > g.x - r[0] / 2 - 20 && player.x < g.x + r[0] / 2 + 20 && player.y > g.y - r[1] - 10 && player.y < g.y + 34;
+        if (inside) {
+          if ((win === "both" || win === "collect") && got < items.length) { if (!msg || time > msgUntil - 1.2) say(T(`Find all ${items.length} first! You have ${got}.`, `¡Primero encuentra los ${items.length}! Tienes ${got}.`), 1.8); }
+          else return finishScene();
+        }
+      }
+      // doors: walk in to go to another scene. A door only works once the player has stepped away from where they arrived.
+      let inDoor = null;
+      for (const d of doors) { const r = d.box || [60, 60]; if (player.x > d.x - r[0] / 2 - 10 && player.x < d.x + r[0] / 2 + 10 && player.y > d.y - r[1] && player.y < d.y + 24) inDoor = d; }
+      if (!inDoor) doorArmed = true; else if (doorArmed && inDoor.to != null && SCENES[inDoor.to]) return go(inDoor.to, { door: true });
+    }
+    function wander(s, sp, dt) {
+      if (s.t > (s.nextT || 0) || Math.hypot(s.tx - s.x, s.ty - s.y) < 4) {
+        s.nextT = s.t + 1.2 + R() * 2.2; const a = R() * TAU, d = R() * 2.4 * CELL; s.tx = s.x0 + Math.cos(a) * d; s.ty = s.y0 + Math.sin(a) * d * 0.7;
+        if (R() < 0.3) { s.tx = s.x; s.ty = s.y; }
+      }
+      if (step(s, s.tx, s.ty, sp, dt)) { s.tx = s.x; s.ty = s.y; }
+    }
+    function animateIdle() { }
+    // Caught: the enemy strikes and the player falls (where the game has those pictures), then everyone goes back to the start.
+    function caught(text, by) {
+      tries++; shake = 0.35; say(text, 2.2); keys = {}; let wait = 0; for (const b of blobs) burst(b); blobs = [];
+      if (player) { player.moving = false; if (act(player, "defeat")) wait = lenOf(anOf(player, "defeat")) + 0.35; }
+      if (by) { by.moving = false; faceTo(by, player ? player.x : by.x); if (act(by, "attack")) wait = Math.max(wait, lenOf(anOf(by, "attack")) + 0.2); }
+      if (wait) { state = "caught"; caughtUntil = time + wait; } else resetRun();
+    }
+    // Repel: InkDrinkers and MemoryMoths close by are beaten (as in the game); Storyvores can't be.
+    function repel() {
+      for (const e of enemies) {
+        if (e.dead || !e.beat || Math.hypot(player.x - e.x, player.y - e.y) > CELL * 1.6) continue;
+        e.dead = true; e.moving = false; act(e, "defeat");
+        for (let k = 0; k < 12; k++) sparks.push({ x: e.x, y: e.y - 30, vx: (R() - 0.5) * 220, vy: -R() * 220 - 40, life: 0.5 + R() * 0.3, c: k % 2 ? "#161c2e" : "#846ec1" });
+      }
+    }
+    const RUN = 500 / 300; /* the game's run speed over its walk speed */
+    // ---------- line of sight: the game's guard (Storyvore) ----------
+    // A cone of sight in front of the enemy (the game's DetectionArea polygon, scaled to the sight range), turning towards
+    // where it walks at 10 radians a second. Cliffs, Loom walls and solid scenery block its view; water and fences don't.
+    // While the player is in view, awareness fills over the noticing time and drains when they slip away; full means
+    // alerted. Very close (35 px) it notices at once. Lost from view while noticing, it goes to look where it last saw them.
+    const CONE = [[302, 48], [279, 52], [101, 114], [79, 124], [71, 131], [71, 138], [78, 145], [95, 154], [275, 226], [292, 231], [316, 230], [330, 222], [341, 214], [347, 205], [351, 185], [351, 100], [347, 82], [338, 67], [325, 55]].map(([x, y]) => [x - 29.333, y - 132]);
+    const inPoly = (pts, x, y) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if (((yi > y) !== (yj > y)) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
+    function sightBlocked(x0, y0, x1, y1) {
+      const d = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(d / 8);
+      for (let i = 1; i < n; i++) {
+        const x = x0 + ((x1 - x0) * i) / n, y = y0 + ((y1 - y0) * i) / n, cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
+        if (cx < 0 || cy < 0 || cx >= G.cols || cy >= G.rows) return true;
+        const k = G.kind ? G.kind[cy * G.cols + cx] : "."; if (k === "c" || k === "l") return true;
+        if (solids.some((b) => x > b.x0 && x < b.x1 && y > b.y0 - 30 && y < b.y1)) return true; /* things standing up hide what's behind them */
+      }
+      return false;
+    }
+    const facingOf = (e) => (e.flip ? Math.PI : 0);
+    function look(e, lx, ly, dt) {
+      const sg = e.sight, k = sg.r / 322;
+      if (e.dir == null) e.dir = facingOf(e);
+      const vx = e.x - lx, vy = e.y - ly; if (Math.hypot(vx, vy) > 0.3) { const want = Math.atan2(vy, vx); let d = ((want - e.dir + Math.PI * 3) % TAU) - Math.PI; const turn = 10 * dt; e.dir += Math.max(-turn, Math.min(turn, d)); }
+      else if (!e.hunt && e.beh === "guard") e.dir = facingOf(e);
+      const ex = e.x, ey = e.y - 19, px = player.x, py = player.y - 10, dx = px - ex, dy = py - ey, c = Math.cos(-e.dir), s = Math.sin(-e.dir);
+      const u = (dx * c - dy * s) / k, v = (dx * s + dy * c) / k;
+      const close = Math.hypot(player.x - e.x, player.y - e.y) < 35, inCone = close || inPoly(CONE, u, v);
+      const seen = inCone && !sightBlocked(ex, ey, px, py);
+      if (seen) { e.lastX = player.x; e.lastY = player.y; }
+      if (!seen && e.seeing && e.aware > 0 && !(e.hunt && e.hunt.chase)) e.hunt = { x: e.lastX, y: e.lastY, chase: false, wait: 0 }; /* slipped away: go and look */
+      e.seeing = seen;
+      if (e.hunt && e.hunt.chase) return false;
+      e.aware = seen ? (sg.n <= 0 || close ? sg.n + 1 : e.aware + dt) : Math.max(0, e.aware - dt);
+      if (e.aware < Math.max(0.0001, sg.n)) return false;
+      // alerted
+      e.aware = Math.max(sg.n, 0.0001); e.alertT = time;
+      if (sg.on === "chase") { act(e, "attack"); e.hunt = { x: player.x, y: player.y, chase: true, wait: 0, from: time + (has(e, "attack") ? lenOf(anOf(e, "attack")) : 0) }; return false; }
+      return caught(e.catchText || T("Spotted! Back to the start.", "¡Te vio! Vuelves al inicio."), e), true;
+    }
+    function huntStep(e, sp, dt) {
+      const h = e.hunt;
+      if (h.chase) {
+        if (time < h.from) { faceTo(e, player.x); e.moving = false; return; }
+        if (e.seeing) { h.x = player.x; h.y = player.y; }
+        step(e, h.x, h.y, sp * 1.15, dt); pose(e, e.moving ? "run" : "idle");
+      } else { step(e, h.x, h.y, sp * 0.8, dt); pose(e, e.moving ? "walk" : "idle"); }
+      if (Math.hypot(h.x - e.x, h.y - e.y) < 8 || !e.moving) { if ((h.wait += dt) > 1) { e.hunt = null; e.aware = 0; } } /* looks about for a second, then goes back to its rounds */
+    }
+    function drawSight() {
+      if (pkg.cone == null) return;
+      for (const e of enemies) {
+        if (!e.sight || e.dead) continue; const k = e.sight.r / 322, dir = e.dir == null ? facingOf(e) : e.dir, al = time - e.alertT < 1, warm = Math.min(1, e.aware / Math.max(0.3, e.sight.n || 0.3));
+        const tint = al || (e.hunt && e.hunt.chase) ? "255,120,110" : warm > 0 ? "255,235,140" : "255,255,203", [, , fw, fh] = frames[pkg.cone];
+        ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.22 + 0.18 * warm; ctx.translate(e.x, e.y - 19); ctx.rotate(dir); ctx.scale(k, k);
+        ctx.drawImage(tinted(pkg.cone, tint), 166 - fw / 2, 5 - fh / 2); ctx.restore();
+      }
+    }
+    function drawMarks() {
+      if (pkg.mark == null) return; const [fx, fy, fw, fh] = frames[pkg.mark];
+      for (const e of enemies) {
+        if (!e.sight || e.dead) continue; const full = Math.max(0.0001, e.sight.n), r = e.hunt && e.hunt.chase || time - e.alertT < 1 ? 1 : Math.min(1, e.aware / full); if (r <= 0) continue;
+        const f = frameOf(e), top = f ? e.y - f[5] * (e.sc || 1) : e.y - 110, sc = 0.55, x = e.x - (fw * sc) / 2, y = top - fh * sc + 22, red = r >= 1 && (time - e.alertT < 1 || (e.hunt && e.hunt.chase));
+        ctx.save(); ctx.globalAlpha = Math.max(0.5, r) * 0.39; ctx.drawImage(pkg._atlas, fx, fy, fw, fh, x, y, fw * sc, fh * sc);
+        ctx.globalAlpha = Math.max(0.5, r); ctx.beginPath(); ctx.rect(x, y + fh * sc * (1 - r), fw * sc, fh * sc * r); ctx.clip();
+        ctx.drawImage(tinted(pkg.mark, red ? "255,60,50" : "255,230,0"), x, y, fw * sc, fh * sc); ctx.restore();
+      }
+    }
+    // ---------- the InkDrinker's ink: the game's Projectile, LiquidTrail, LiquidSmallSplat and LiquidBigSplat ----------
+    // A blob leaves the hand 0.7 s into the throw at 100 px/s (an impulse of 30 on a body of 0.3), turns to face where it
+    // flies, bounces off walls, starts blinking after 2 s and bursts at 5 s. A repel sends it back at 333 px/s; ink sent
+    // back hits InkDrinkers. A thin trail of droplets drips behind it, ten times thicker once repelled.
+    const INK = pkg.ink; let blobs = [], splats = [], inkDrops = [];
+    const TINTS = new Map();
+    function tinted(fi, tint) {
+      const key = fi + ":" + tint; if (TINTS.has(key)) return TINTS.get(key);
+      const [fx, fy, fw, fh] = frames[fi], c = document.createElement("canvas"); c.width = fw; c.height = fh; const x = c.getContext("2d");
+      x.drawImage(pkg._atlas, fx, fy, fw, fh, 0, 0, fw, fh); x.globalCompositeOperation = "multiply"; x.fillStyle = `rgb(${tint})`; x.fillRect(0, 0, fw, fh);
+      x.globalCompositeOperation = "destination-in"; x.drawImage(pkg._atlas, fx, fy, fw, fh, 0, 0, fw, fh); TINTS.set(key, c); return c;
+    }
+    const smallSplat = (x, y, tint) => splats.push({ x, y, t: 0, tint });
+    function burst(b) { /* LiquidBigSplat: 40 droplets at twice the size, flung up and falling */
+      b.gone = true; if (!INK) return;
+      for (let k = 0; k < 40; k++) { const a = -Math.PI / 2 + (R() - 0.5) * (Math.PI * 2 / 3), r = R() * 30, q = R() * TAU;
+        inkDrops.push({ x: b.x + Math.cos(q) * r, y: b.y + Math.sin(q) * r, vx: Math.cos(a) * 100, vy: Math.sin(a) * 100, g: 196, s: 2, t: -R() * 0.48, rot: R() * TAU, tint: b.tint }); }
+    }
+    // What the ink bounces off, as its InkDrinker was set up: solid objects, water, cliffs and fences. It flies over the rest.
+    // The edge of the world always sends it back.
+    const KIND = { w: "water", c: "cliff", f: "fence", l: "obj" }; /* a Loom wall is a solid thing */
+    function inkWall(b, x, y) {
+      const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL); if (cx < 0 || cy < 0 || cx >= G.cols || cy >= G.rows) return true;
+      const off = b.off == null ? "obj,water,cliff,fence" : b.off;
+      if (G.kind) { const k = KIND[G.kind[cy * G.cols + cx]]; if (k && off.includes(k)) return true; }
+      else if (cellAt(x, y) === 1) return true; /* games made before: everything blocked bounces */
+      return off.includes("obj") && solids.some((s) => x > s.x0 && x < s.x1 && y > s.y0 && y < s.y1);
+    }
+    const blobHit = (b) => { smallSplat(b.x, b.y, b.tint); b.life = 0; }; /* every hit leaves a splat and starts its clock again */
+    function inkTurn(e, dt) {
+      if (e.dead || state !== "run") return false;
+      if (e.throwing) {
+        faceTo(e, player.x);
+        if (!e.thrown && e.stT >= 0.7) { e.thrown = true; throwInk(e); }
+        if (e.stT >= lenOf(anOf(e, "attack"))) { e.throwing = false; e.inkT = e.ink.every; return false; }
+        return true;
+      }
+      e.inkT = (e.inkT == null ? e.ink.every : e.inkT) - dt;
+      if (e.inkT > 0 || Math.hypot(player.x - e.x, player.y - e.y) > CELL * 10 || !INK) return false;
+      e.throwing = true; e.thrown = false; e.moving = false; faceTo(e, player.x); act(e, "attack"); return true;
+    }
+    function throwInk(e) {
+      const sc = e.sc || 1, mx = e.x + (e.flip ? -1 : 1) * e.ink.mx * sc, my = e.y + e.ink.my * sc;
+      let dx = player.x - mx, dy = player.y - 24 - my; const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d;
+      blobs.push({ x: mx + dx * 20, y: my + dy * 20, vx: dx * 100, vy: dy * 100, t: 0, life: 0, dur: 5, tint: e.ink.tint.join(","), follow: e.ink.follow, any: e.ink.any, off: e.ink.off, rep: false, emit: 0 });
+    }
+    function repelInk() {
+      const px = player.x, py = player.y - 24, reach = 20 + 130 * Math.min(1, Math.max(0, (player.repT - 0.3) / 0.3)); /* the air stream grows from 20 to 150 */
+      for (const b of blobs) { if (b.rep || b.gone) continue; let dx = b.x - px, dy = b.y - py; const d = Math.hypot(dx, dy); if (d > reach) continue;
+        dx /= d || 1; dy /= d || 1; b.vx = dx * 333; b.vy = dy * 333; b.rep = true; blobHit(b); }
+    }
+    // Returns true when the ink caught the player.
+    function inkFly(dt) {
+      for (const b of blobs) {
+        if (b.gone) continue; b.t += dt; b.life += dt;
+        if (b.follow && !b.rep && player) { let dx = player.x - b.x, dy = player.y - 24 - b.y; const d = Math.hypot(dx, dy) || 1; b.vx += (dx / d) * 100 * dt; b.vy += (dy / d) * 100 * dt; }
+        const damp = 1 / (1 + 0.1 * dt); b.vx *= damp; b.vy *= damp;
+        const nx = b.x + b.vx * dt; if (inkWall(b, nx, b.y)) { b.vx = -b.vx; blobHit(b); } else b.x = nx;
+        const ny = b.y + b.vy * dt; if (inkWall(b, b.x, ny)) { b.vy = -b.vy; blobHit(b); } else b.y = ny;
+        b.emit += (b.rep ? 16 : 1.6) * dt; const ang = Math.atan2(b.vy, b.vx);
+        while (b.emit >= 1) { b.emit--; const q = R() * TAU, r = R() * 15; inkDrops.push({ x: b.x - Math.cos(ang) * 40 + Math.cos(q) * r, y: b.y - Math.sin(ang) * 40 + Math.sin(q) * r, vx: 0, vy: 0, g: 98, s: 1, t: 0, rot: R() * TAU, tint: b.tint }); }
+        if (b.life >= b.dur) { burst(b); continue; }
+        if (b.rep) {
+          for (const e of enemies) if (!e.dead && (e.kind === "ink" || b.any) && Math.abs(b.x - e.x) < 40 && Math.abs(b.y - (e.y - 40)) < 50) {
+            b.gone = true; smallSplat(b.x, b.y, b.tint);
+            if (e.kind === "ink" && !e.beat) e.hitT = time; /* "got hit" */
+            else knockOut(e, b);
+            break;
+          }
+        } else if (player && !attract && Math.abs(b.x - player.x) < 36 && Math.abs(b.y - (player.y - 24)) < 42) { burst(b); caught(T("Splashed by ink! Back to the start.", "¡Te salpicó la tinta! Vuelves al inicio.")); return true; }
+      }
+      blobs = blobs.filter((b) => !b.gone); return false;
+    }
+    // Knocked out by ink: its own fall where the game has one; otherwise (a Storyvore, say) it flashes, is splashed and fades away.
+    function knockOut(e, b) {
+      e.dead = true; e.moving = false; e.throwing = false; e.chasing = false; e.hitT = time;
+      if (!act(e, "defeat")) { e.stT = 0; burst({ x: e.x, y: e.y - 40, tint: b.tint }); }
+    }
+    function inkFx(dt) {
+      splats = splats.filter((p) => (p.t += dt) < 0.8);
+      inkDrops = inkDrops.filter((p) => { p.t += dt; if (p.t < 0) return true; p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; return p.t < 1; });
+    }
+    function drawInk() {
+      if (!INK) return;
+      const put = (fi, tint, x, y, rot, s, alpha) => { const [, , fw, fh, ox, oy] = frames[fi]; ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y); ctx.rotate(rot); ctx.scale(s, s); ctx.drawImage(tinted(fi, tint), -ox, -oy); ctx.restore(); };
+      for (const p of inkDrops) if (p.t >= 0) put(INK.part[Math.min(4, Math.floor(p.t * 5))], p.tint, p.x, p.y, p.rot, p.s, 1);
+      for (const b of blobs) { const a = b.life > 2 ? 0.525 + 0.275 * Math.cos(TAU * (b.life - 2) / ((b.dur - 2) / 3)) : 1;
+        put(INK.blob[Math.floor(b.t * 10 * (b.rep ? 2 : 1)) % 6], b.tint, b.x, b.y, Math.atan2(b.vy, b.vx), 1, a); }
+      for (const p of splats) put(INK.splat[Math.min(7, Math.floor(p.t * 10))], p.tint, p.x, p.y, 0, 1, 1);
+    }
+    function won() { state = "won"; wonAt = time; keys = {}; if (player) { player.moving = false; pose(player, "idle"); } if (opts.onWin) opts.onWin(); for (let k = 0; k < 60; k++) sparks.push({ x: player.x, y: player.y - 30, vx: (R() - 0.5) * 520, vy: -R() * 520 - 80, life: 1 + R() * 0.8, c: ["#e5d550", "#e76161", "#63c9c9", "#87d979", "#ce8ce8"][k % 5] }); }
+    // ---------- drawing ----------
+    let view = { z: 1, ox: 0, oy: 0 }, dpr = 1;
+    function resize() {
+      dpr = attract ? 1 : Math.min(2, global.devicePixelRatio || 1);
+      const r = canvas.getBoundingClientRect(), w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      const z = Math.min(w / W, h / H); view = { z, ox: (w - W * z) / 2, oy: (h - H * z) / 2 };
+    }
+    const toWorld = (sx, sy) => [(sx * dpr - view.ox) / view.z, (sy * dpr - view.oy) / view.z];
+    function frameOf(s) {
+      if (s.acts) {
+        const an = anOf(s, s.st) || anims[s.a]; if (!an) return null; const tot = lenOf(an); let u = s.stT;
+        if (an.once) { if (u >= tot) return frames[an.f[an.f.length - 1]]; }
+        else { if (s.st === "idle") u += s.ph * tot; u %= tot; }
+        for (let i = 0; i < an.f.length; i++) { if (u < an.d[i]) return frames[an.f[i]]; u -= an.d[i]; } return frames[an.f[an.f.length - 1]];
+      }
+      const an = anims[s.moving && s.aw != null ? s.aw : s.a]; if (!an) return null; if (an.f.length === 1) return frames[an.f[0]];
+      const tot = an.total || (an.total = an.d.reduce((a, b) => a + b, 0)); let u = ((s.t / (s.moving ? 0.7 : 1) + s.ph * tot) % tot);
+      for (let i = 0; i < an.f.length; i++) { if (u < an.d[i]) return frames[an.f[i]]; u -= an.d[i]; } return frames[an.f[0]];
+    }
+    function drawSprite(s) {
+      const f = frameOf(s); if (!f) return; const [fx, fy, fw, fh, ox, oy] = f, sc = s.sc || 1;
+      const puff = s === player && s.repT != null && !has(s, "attack") && s.repT >= 0.3 && s.repT < 0.45 ? Math.sin(((s.repT - 0.3) / 0.15) * Math.PI) * 0.08 : 0; /* players with no swing of their own puff as they blow */
+      const wob = s.moving && !s.acts, bob = wob ? Math.abs(Math.sin(s.t * 11)) * -5 : 0, sq = wob ? 1 + Math.sin(s.t * 22) * 0.03 : 1; /* pieces with no walk of their own bob along */
+      ctx.save(); if (s.hitT && time - s.hitT < 0.3) ctx.globalAlpha = 0.112 + ((time - s.hitT) / 0.3) * 0.888; if (s.dead) { const dl = has(s, "defeat") ? lenOf(anOf(s, "defeat")) : 0; if (s.stT > dl) ctx.globalAlpha = Math.max(0, 1 - (s.stT - dl)); } ctx.translate(Math.round(s.x), Math.round(s.y + bob)); ctx.scale((s.flip ? -sc : sc) * sq * (1 + puff), (sc / sq) * (1 - puff));
+      ctx.drawImage(pkg._atlas, fx, fy, fw, fh, -ox, -oy, fw, fh); ctx.restore();
+    }
+    function draw() {
+      resize(); const z = view.z;
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "#161c2e"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      let sx = 0, sy = 0; if (shake > 0) { sx = (R() - 0.5) * 14 * shake * z; sy = (R() - 0.5) * 14 * shake * z; }
+      ctx.save(); ctx.translate(view.ox + sx, view.oy + sy); ctx.scale(z, z); ctx.imageSmoothingEnabled = z < 1;
+      ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+      if (SC._bg) ctx.drawImage(SC._bg, 0, 0, W, H);
+      const vis = S.filter((s) => !s.hidden && !s.gone).sort((a, b) => a.y + (a.z || 0) - (b.y + (b.z || 0)));
+      // goals glow softly so players can find them
+      if (!attract) for (const g of goals) { const p = 0.5 + 0.5 * Math.sin(time * 3); ctx.save(); ctx.globalAlpha = 0.25 + 0.25 * p; ctx.fillStyle = "#e5d550"; ctx.beginPath(); ctx.ellipse(g.x, g.y, 46 + 8 * p, 16 + 3 * p, 0, 0, TAU); ctx.fill(); ctx.restore(); }
+      if (!attract) for (const d of doors) if (d.to != null) { const p = 0.5 + 0.5 * Math.sin(time * 3 + 1); ctx.save(); ctx.globalAlpha = 0.22 + 0.22 * p; ctx.fillStyle = "#63c9c9"; ctx.beginPath(); ctx.ellipse(d.x, d.y + 6, 40 + 6 * p, 14 + 2 * p, 0, 0, TAU); ctx.fill(); ctx.restore(); }
+      if (!attract && SC.exits) edgeMarks();
+      /* the catch zone is shown in the editor only; in play the enemy is just itself */
+      for (const it of items) if (!it.hidden) { ctx.save(); ctx.globalAlpha = 0.35 + 0.2 * Math.sin(time * 4 + it.i); ctx.fillStyle = "#fffbd8"; ctx.beginPath(); ctx.ellipse(it.x, it.y, 22, 8, 0, 0, TAU); ctx.fill(); ctx.restore(); }
+      if (!attract) drawSight();
+      for (const s of vis) drawSprite(s);
+      if (!attract) drawMarks();
+      drawBlow();
+      drawInk();
+      for (const p of sparks) { ctx.globalAlpha = Math.min(1, p.life * 2); ctx.fillStyle = p.c; ctx.fillRect(p.x - 3, p.y - 3, 6, 6); } ctx.globalAlpha = 1;
+      ctx.restore();
+      // time of day, lights and weather, over the whole picture
+      ctx.save(); ctx.translate(view.ox + sx, view.oy + sy); ctx.beginPath(); ctx.rect(0, 0, W * z, H * z); ctx.clip();
+      if (SC.tint && SC.tint.join() !== "255,255,255") { ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = `rgb(${SC.tint.join(",")})`; ctx.fillRect(0, 0, W * z, H * z); }
+      ctx.globalCompositeOperation = "lighter"; ctx.imageSmoothingEnabled = true;
+      for (const l of SC.lights || []) { const fl = 1 + 0.08 * Math.sin(time * 5 + l.x * 0.01), r = l.r * z * fl; ctx.globalAlpha = Math.min(1, l.e); ctx.drawImage(blob(l.c.join(",")), l.x * z - r, l.y * z - r, r * 2, r * 2); }
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+      weather(z); ctx.restore();
+      if (!attract) { overlay(z, sx, sy); }
+      if (tr) drawTrans(z);
+    }
+    // The repel's air stream: a ring growing from the player, added as light, fading in and out.
+    function drawBlow() {
+      const t = player && player.repT; if (t == null || t < 0.3 || t > 0.6 || pkg.blow == null) return;
+      const k = (t - 0.3) / 0.3, sc = 0.12577 + 0.87423 * k, a = t < 0.5 ? 0.456 * (t - 0.3) / 0.2 : 0.456 * (0.6 - t) / 0.1, [fx, fy, fw, fh] = frames[pkg.blow];
+      ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = Math.max(0, a); ctx.translate(player.x, player.y - 24); ctx.scale(sc, sc);
+      ctx.drawImage(pkg._atlas, fx, fy, fw, fh, -fw / 2, -fh / 2, fw, fh); ctx.restore();
+    }
+    // Soft arrows on the edges that lead to another scene, so players know they can walk that way.
+    function edgeMarks() {
+      const p = 0.5 + 0.5 * Math.sin(time * 3), ex = SC.exits;
+      ctx.save(); ctx.fillStyle = "#fffbd8"; ctx.strokeStyle = "rgba(22,28,46,0.55)"; ctx.lineWidth = 2;
+      for (const [e, x, y, a] of [["e", W - 22 + 4 * p, H / 2, 0], ["w", 22 - 4 * p, H / 2, Math.PI], ["s", W / 2, H - 20 + 4 * p, Math.PI / 2], ["n", W / 2, 22 - 4 * p, -Math.PI / 2]]) {
+        if (ex[e] == null || !SCENES[ex[e]]) continue;
+        ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.globalAlpha = 0.55 + 0.35 * p;
+        for (const o of [-14, 6]) { ctx.beginPath(); ctx.moveTo(o, -14); ctx.lineTo(o + 14, 0); ctx.lineTo(o, 14); ctx.lineTo(o + 5, 0); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+    // The change between scenes, drawn over the finished frame.
+    let slideBuf = null;
+    function drawTrans(z) {
+      const cw = canvas.width, ch = canvas.height, t = tr.t;
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+      if (tr.how === "slide") {
+        const q = Math.min(1, t / tr.dur), p = q < 0.5 ? 2 * q * q : 1 - Math.pow(-2 * q + 2, 2) / 2, d = { e: [-1, 0], w: [1, 0], s: [0, -1], n: [0, 1] }[tr.dir] || [-1, 0];
+        if (!slideBuf || slideBuf.width !== cw || slideBuf.height !== ch) { slideBuf = document.createElement("canvas"); slideBuf.width = cw; slideBuf.height = ch; }
+        const b = slideBuf.getContext("2d"); b.clearRect(0, 0, cw, ch); b.drawImage(canvas, 0, 0);
+        ctx.fillStyle = "#161c2e"; ctx.fillRect(0, 0, cw, ch);
+        ctx.drawImage(tr.snap, d[0] * p * cw, d[1] * p * ch); ctx.drawImage(slideBuf, -d[0] * (1 - p) * cw, -d[1] * (1 - p) * ch);
+      } else {
+        const out = !tr.swapped, k = out ? Math.min(1, t / tr.half) : Math.max(0, 1 - (t - tr.half) / tr.half);
+        if (tr.how === "circle") {
+          const px = (out ? tr.cx : player ? player.x : W / 2) * z + view.ox, py = (out ? tr.cy : player ? player.y - 30 : H / 2) * z + view.oy, rMax = Math.hypot(cw, ch), r = rMax * (1 - k);
+          ctx.fillStyle = "#161c2e"; ctx.beginPath(); ctx.rect(0, 0, cw, ch); ctx.arc(px, py, Math.max(0, r), 0, TAU, true); ctx.fill("evenodd");
+        } else { ctx.globalAlpha = k; ctx.fillStyle = "#161c2e"; ctx.fillRect(0, 0, cw, ch); }
+      }
+      ctx.restore();
+    }
+    // weather: a light version of the editor's, in screen space
+    const drops = []; { const r = rnd((SC.seed || pkg.seed || 3) * 7 + 3); for (let i = 0; i < 160; i++) drops.push([r(), r(), r(), r()]); }
+    function weather(z) {
+      const k = SC.weather, w = W * z, h = H * z; if (!k || k === "clear") return;
+      if (k === "rain") { ctx.fillStyle = "rgba(60,80,110,0.16)"; ctx.fillRect(0, 0, w, h); ctx.strokeStyle = "rgba(200,225,255,0.5)"; ctx.lineWidth = Math.max(1, 2 * z); ctx.beginPath(); for (const d of drops) { const y = ((d[1] * h + time * 520 * z) % h), x = ((d[0] * w - y * 0.3) % w + w) % w, l = (14 + d[2] * 12) * z; ctx.moveTo(x, y); ctx.lineTo(x - l * 0.3, y + l); } ctx.stroke(); }
+      else if (k === "snow") { ctx.fillStyle = "rgba(225,235,255,0.14)"; ctx.fillRect(0, 0, w, h); ctx.fillStyle = "rgba(255,255,255,0.9)"; for (const d of drops) { const s = Math.max(1.5, (d[3] < 0.2 ? 4 : 2) * z * 1.5), y = (d[1] * h + time * (40 + 60 * d[3]) * z) % h, x = ((d[0] * w + Math.sin(time * 1.3 + d[2] * 6) * 12 * z) % w + w) % w; ctx.fillRect(x, y, s, s); } }
+      else if (k === "petals") { const cols = ["#ffb3d1", "#ffd6e7", "#ff8fbf"]; drops.forEach((d, i) => { if (i % 2) return; const s = (d[3] < 0.3 ? 6 : 4) * z * 1.4, y = (d[1] * h + time * 45 * z) % h, x = ((d[0] * w + Math.sin(time + d[2] * 6) * 16 * z) % w + w) % w; ctx.fillStyle = cols[i % 3]; ctx.fillRect(x, y, s, s * 0.6); }); }
+      else if (k === "fireflies") { ctx.globalCompositeOperation = "lighter"; drops.forEach((d, i) => { if (i % 3) return; const g = Math.pow(Math.max(0, Math.sin(time * (1 + d[2]) + d[3] * 6)), 1.6); if (g < 0.05) return; const x = d[0] * w + Math.sin(time * 0.7 + i) * 8 * z, y = d[1] * h + Math.cos(time * 0.9 + i) * 6 * z, r = 10 * z * 1.5; ctx.globalAlpha = g; ctx.drawImage(blob("255,245,160"), x - r, y - r, r * 2, r * 2); }); ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; }
+      else if (k === "fog" || k === "cloudy") { ctx.fillStyle = k === "fog" ? "rgba(235,240,245,0.28)" : "rgba(60,70,90,0.12)"; ctx.fillRect(0, 0, w, h); }
+    }
+    // ---------- messages and the score ----------
+    function panel(x, y, w, h, fill = "#ffffff") { ctx.fillStyle = "rgba(22,28,46,0.18)"; ctx.beginPath(); ctx.roundRect(x + 3 * dpr, y + 5 * dpr, w, h, 14 * dpr); ctx.fill(); ctx.fillStyle = fill; ctx.beginPath(); ctx.roundRect(x, y, w, h, 14 * dpr); ctx.fill(); ctx.strokeStyle = fill === "#ffffff" ? "#e6e6e6" : fill; ctx.lineWidth = 2 * dpr; ctx.stroke(); }
+    const font = (px, w = 700) => `${w} ${px * dpr}px Fredoka, Nunito, system-ui, sans-serif`;
+    function overlay(z, sx, sy) {
+      const cw = canvas.width, ch = canvas.height; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      // a friend's words
+      if (talking && state === "run") {
+        ctx.font = font(17, 600); const lines = wrapText(ctx, talking.say, 260 * dpr), lh = 22 * dpr, w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 34 * dpr, h = lines.length * lh + 24 * dpr;
+        const fr = frameOf(talking), top = (talking.y - (fr ? fr[5] * (talking.sc || 1) : 60)) * z + view.oy + sy;
+        let x = talking.x * z + view.ox + sx - w / 2, y = top - h - 16 * dpr; x = Math.max(8 * dpr, Math.min(cw - w - 8 * dpr, x)); y = Math.max(8 * dpr, y);
+        panel(x, y, w, h); ctx.fillStyle = "#161c2e"; lines.forEach((l, i) => ctx.fillText(l, x + w / 2, y + 12 * dpr + lh * (i + 0.5)));
+        const tx = Math.max(x + 20 * dpr, Math.min(x + w - 20 * dpr, talking.x * z + view.ox + sx)); ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.moveTo(tx - 9 * dpr, y + h - 2 * dpr); ctx.lineTo(tx + 9 * dpr, y + h - 2 * dpr); ctx.lineTo(tx, y + h + 12 * dpr); ctx.fill();
+      }
+      // the score
+      if (items.length && state !== "intro") { const label = T(`${got} / ${items.length} found`, `${got} / ${items.length} encontrados`); ctx.font = font(18); const w = ctx.measureText(label).width + 36 * dpr; panel(14 * dpr, 14 * dpr, w, 40 * dpr); ctx.fillStyle = "#485884"; ctx.fillText(label, 14 * dpr + w / 2, 34 * dpr); }
+      if (msg && time < msgUntil && (state === "run" || state === "caught")) { ctx.font = font(22); const w = Math.min(cw - 40 * dpr, ctx.measureText(msg).width + 50 * dpr); panel((cw - w) / 2, ch - 86 * dpr, w, 56 * dpr, "#161c2e"); ctx.fillStyle = "#fff"; ctx.fillText(msg, cw / 2, ch - 58 * dpr); }
+      if (state === "intro") {
+        const I = introT || gameIntro(), w = Math.min(cw - 40 * dpr, 560 * dpr); ctx.font = font(17, 600); const lines = I.text ? wrapText(ctx, I.text, w - 60 * dpr) : [];
+        const h = (176 + lines.length * 24) * dpr, x = (cw - w) / 2, y = (ch - h) / 2; panel(x, y, w, h);
+        ctx.fillStyle = "#485884"; ctx.font = font(30); ctx.fillText(I.title, cw / 2, y + 40 * dpr);
+        ctx.fillStyle = "#485884"; ctx.font = font(15, 600); ctx.fillText(I.by, cw / 2, y + 70 * dpr);
+        ctx.fillStyle = "#161c2e"; ctx.font = font(17, 600); lines.forEach((l, i) => ctx.fillText(l, cw / 2, y + 100 * dpr + i * 24 * dpr));
+        ctx.fillStyle = "#924159"; ctx.font = font(18); ctx.fillText(player ? I.go : T("This game needs a player", "Este juego necesita un jugador"), cw / 2, y + h - 30 * dpr);
+        if (player) { ctx.fillStyle = "#485884"; ctx.font = font(14, 600); ctx.fillText(T("Arrows or WASD to move · hold Shift to run · Space to repel", "Flechas o WASD para moverte · Mayús para correr · Espacio para repeler"), cw / 2, y + h - 58 * dpr); }
+      }
+      if (state === "won") {
+        const w = Math.min(cw - 40 * dpr, 560 * dpr); ctx.font = font(18, 600); const lines = wrapText(ctx, pkg.winText || T("You made it!", "¡Lo lograste!"), w - 60 * dpr), h = (160 + lines.length * 26) * dpr, x = (cw - w) / 2, y = (ch - h) / 2;
+        panel(x, y, w, h); ctx.fillStyle = "#924159"; ctx.font = font(34); ctx.fillText(T("Story stitched!", "¡Historia cosida!"), cw / 2, y + 44 * dpr);
+        ctx.fillStyle = "#161c2e"; ctx.font = font(18, 600); lines.forEach((l, i) => ctx.fillText(l, cw / 2, y + 86 * dpr + i * 26 * dpr));
+        ctx.fillStyle = "#485884"; ctx.font = font(15, 600); ctx.fillText((tries ? T(`Caught ${tries} time${tries === 1 ? "" : "s"} along the way. `, `Te atraparon ${tries} ${tries === 1 ? "vez" : "veces"} por el camino. `) : "") + T("Press Space to play again", "Pulsa Espacio para jugar otra vez"), cw / 2, y + h - 30 * dpr);
+      }
+    }
+    restart();
+    // ---------- the loop ----------
+    const fps = attract ? (opts.fps || 15) : 60;
+    let paused = false;
+    function tick(ts) {
+      if (!alive) return; raf = requestAnimationFrame(tick); if (paused) { last = ts; return; }
+      if (attract && ts - last < 1000 / fps) return;
+      const dt = Math.min(0.05, last ? (ts - last) / 1000 : 0); last = ts;
+      if (shake > 0) shake = Math.max(0, shake - dt);
+      update(dt); draw();
+    }
+    raf = requestAnimationFrame(tick);
+    return {
+      stop() { alive = false; cancelAnimationFrame(raf); removeEventListener("keydown", kd); removeEventListener("keyup", ku); },
+      pause(v) { paused = v; }, restart, get state() { return state; }, draw,
+    };
+  }
+  global.TBPlay = { create, load };
+})(window);
