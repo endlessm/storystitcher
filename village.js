@@ -23,7 +23,6 @@
   }
   const scriptSays = (o, fallback) => (o && o.error === "Unknown request." ? "The Village script can't do this yet. Ask whoever runs it to update it." : (o && o.error) || fallback);
   const tr = (s, v) => (window.TBi18n ? window.TBi18n.t(s, v) : String(s).replace(/\{(\w+)\}/g, (m, k) => (v && v[k] != null ? v[k] : m)));
-  if (C.event) $("sub").textContent = "The StoryStitcher Village · " + C.event;
   const keyOf = (team, title) => (String(team || "").trim() + "|" + String(title || "").trim()).toLowerCase();
   const voted = (k) => { try { return localStorage.getItem("tbv_vote_" + k) === "1"; } catch (e) { return false; } };
   function fromHTML(html) { const m = /<script type="application\/json" id="tb-game">([\s\S]*?)<\/script>/.exec(html); if (!m) return null; try { return JSON.parse(m[1]); } catch (e) { return null; } }
@@ -75,9 +74,11 @@
   const heads = new Map();
   function head(w, count) {
     const k = w ? w.start : 0; let d = heads.get(k);
-    if (!d) { d = document.createElement("div"); d.className = "wsHead"; const b = document.createElement("b"), s = document.createElement("span"); d.append(b, s); heads.set(k, d); }
-    const b = d.firstChild; if (w && w.label) { b.textContent = w.label; b.className = "no-i18n"; } else { b.className = ""; b.textContent = w ? tr("Workshop from {time}", { time: new Date(w.start).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }) : tr("Before the first workshop"); }
-    d.lastChild.textContent = tr(count === 1 ? "{n} game" : "{n} games", { n: count }); return d;
+    if (!d) { d = document.createElement("div"); d.className = "wsHead"; const b = document.createElement("b"), s = document.createElement("span"); d.append(b, s);
+      if (w) { const x = document.createElement("button"); x.className = "del"; x.title = "Remove this workshop (facilitators)"; x.innerHTML = TRASH; x.onclick = () => askRemoveShop(w); d.append(x); }
+      heads.set(k, d); }
+    const b = d.firstChild; if (d.querySelector(".del")) d.querySelector(".del").setAttribute("aria-label", tr("Remove this workshop") + ": " + (w.label || "")); if (w && w.label) { b.textContent = w.label; b.className = "no-i18n"; } else { b.className = ""; b.textContent = w ? tr("Workshop from {time}", { time: new Date(w.start).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }) : tr("Before the first workshop"); }
+    d.children[1].textContent = tr(count === 1 ? "{n} game" : "{n} games", { n: count }); return d;
   }
   function renderReview() {
     const box = $("revList"), held = [...games.values()].filter((g) => g.pkg && g.held).sort((a, b) => a.created - b.created);
@@ -106,13 +107,26 @@
   // ---------- remove a game (facilitators, with the PIN set in the Apps Script) ----------
   let pending = null, pinMem = "";
   try { pinMem = sessionStorage.getItem("tbv_pin") || ""; } catch (e) { }
+  // Removing a workshop takes away its section and name; its games stay in the Village, in the workshop before it.
+  function askRemoveShop(w) {
+    pending = { shop: w }; $("mDelT").textContent = "Remove this workshop?";
+    $("mDelWhat").textContent = "“" + (w.label || tr("Workshop from {time}", { time: new Date(w.start).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) })) + "” and its heading leave All Day. Its games stay in the Village and join the workshop before it.";
+    $("mDelPin").value = ""; $("mDelErr").textContent = ""; $("mDel").classList.add("on"); $("mDelPin").focus();
+  }
   function askRemove(g) {
+    $("mDelT").textContent = "Remove this game?";
     pending = g; $("mDelWhat").textContent = "“" + (g.title || "Untitled game") + "” by " + (g.team || "a team") + " will disappear from the Village. The file goes to the Drive bin, so it can be brought back.";
     $("mDelPin").value = ""; $("mDelErr").textContent = ""; $("mDel").classList.add("on"); $("mDelPin").focus(); /* the PIN is typed every time */
   }
   function closeRemove() { pending = null; $("mDel").classList.remove("on"); }
   async function doRemove() {
     const g = pending; if (!g) return; const pin = $("mDelPin").value.trim();
+    if (g.shop) { /* a workshop: only this screen keeps workshops, so the PIN is checked here */
+      if (!pin) { $("mDelErr").textContent = "Type the facilitator PIN."; $("mDelPin").focus(); return; }
+      if (!(await pinOk(pin))) { $("mDelErr").textContent = "That PIN isn't right."; $("mDelPin").select(); return; }
+      shops = shops.filter((x) => x !== g.shop); heads.delete(g.shop.start);
+      since = shops.length ? shops[shops.length - 1].start : 0; saveShops(); unlocked(pin); closeRemove(); render(); return;
+    }
     if (!pin) { $("mDelErr").textContent = "Type the facilitator PIN."; $("mDelPin").focus(); return; }
     if (!(await pinOk(pin))) { $("mDelErr").textContent = "That PIN isn't right."; $("mDelPin").select(); return; }
     if (!LIVE) { closeRemove(); dropGame(g); return; } /* sample games only live on this screen */

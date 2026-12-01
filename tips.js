@@ -176,6 +176,7 @@
     ["#wsLabel", "A name for this workshop, shown as its heading in All Day"],
     ["#wsGo", "Start the new workshop"],
     ["#wsNo", "Close without starting a workshop"],
+    [".wsHead .del", "Remove this workshop (facilitators)"],
     [".review .ok", "Let this game into the Village"],
   ];
   // the rules, most specific first so a general one never wins over a specific one

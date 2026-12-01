@@ -429,3 +429,8 @@ TBi18n.add({ /* the gallery: Village, workshops, the PIN */
   "A name for this workshop, shown as its heading in All Day": "Un nombre para este taller, que aparece como título en Todo el día",
   "Start the new workshop": "Empieza el taller nuevo", "Close without starting a workshop": "Cierra sin empezar un taller",
 });
+TBi18n.add({ /* removing a workshop */
+  "Remove this workshop (facilitators)": "Quitar este taller (facilitadores)", "Remove this workshop": "Quitar este taller", "Remove this workshop?": "¿Quitar este taller?",
+  "Remove this game?": "¿Quitar este juego?",
+});
+TBi18n.add({ "“{w}” and its heading leave All Day. Its games stay in the Village and join the workshop before it.": "«{w}» y su título salen de Todo el día. Sus juegos siguen en la Aldea y pasan al taller anterior." });
