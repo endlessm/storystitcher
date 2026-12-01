@@ -202,8 +202,8 @@
         // press skips the wind-up; holding it repels again and again. A StoryWeaver swings its needle as it does.
         const rep = anOf(player, "attack");
         if (keys.act || tapAct) {
-          if (player.repT == null) { player.repT = 0.3; player.hit = false; if (rep) act(player, "attack", rep.s0 || 0.3); }
-          else if (player.repT >= 0.6) { player.repT = 0; player.hit = false; if (rep) act(player, "attack", 0); }
+          if (player.repT == null) { player.repT = 0.3; player.hit = false; player.repN = (player.repN || 0) + 1; if (rep) act(player, "attack", rep.s0 || 0.3); }
+          else if (player.repT >= 0.6) { player.repT = 0; player.hit = false; player.repN = (player.repN || 0) + 1; if (rep) act(player, "attack", 0); }
         }
         tapAct = false;
         if (player.repT != null) {
@@ -401,8 +401,9 @@
     }
     function repelInk() {
       const px = player.x, py = player.y - 24, reach = 20 + 130 * Math.min(1, Math.max(0, (player.repT - 0.3) / 0.3)); /* the air stream grows from 20 to 150 */
-      for (const b of blobs) { if (b.rep || b.gone) continue; let dx = b.x - px, dy = b.y - py; const d = Math.hypot(dx, dy); if (d > reach) continue;
-        dx /= d || 1; dy /= d || 1; b.vx = dx * 333; b.vy = dy * 333; b.rep = true; blobHit(b); }
+      /* any blot can be sent back again and again; each press of Space pushes a blot once */
+      for (const b of blobs) { if (b.gone || b.repN === player.repN) continue; let dx = b.x - px, dy = b.y - py; const d = Math.hypot(dx, dy); if (d > reach) continue;
+        dx /= d || 1; dy /= d || 1; b.vx = dx * 333; b.vy = dy * 333; b.rep = true; b.repN = player.repN; blobHit(b); }
     }
     // Returns true when the ink caught the player.
     function inkFly(dt) {
@@ -549,7 +550,26 @@
       else if (k === "snow") { ctx.fillStyle = "rgba(225,235,255,0.14)"; ctx.fillRect(0, 0, w, h); ctx.fillStyle = "rgba(255,255,255,0.9)"; for (const d of drops) { const s = Math.max(1.5, (d[3] < 0.2 ? 4 : 2) * z * 1.5), y = (d[1] * h + time * (40 + 60 * d[3]) * z) % h, x = ((d[0] * w + Math.sin(time * 1.3 + d[2] * 6) * 12 * z) % w + w) % w; ctx.fillRect(x, y, s, s); } }
       else if (k === "petals") { const cols = ["#ffb3d1", "#ffd6e7", "#ff8fbf"]; drops.forEach((d, i) => { if (i % 2) return; const s = (d[3] < 0.3 ? 6 : 4) * z * 1.4, y = (d[1] * h + time * 45 * z) % h, x = ((d[0] * w + Math.sin(time + d[2] * 6) * 16 * z) % w + w) % w; ctx.fillStyle = cols[i % 3]; ctx.fillRect(x, y, s, s * 0.6); }); }
       else if (k === "fireflies") { ctx.globalCompositeOperation = "lighter"; drops.forEach((d, i) => { if (i % 3) return; const g = Math.pow(Math.max(0, Math.sin(time * (1 + d[2]) + d[3] * 6)), 1.6); if (g < 0.05) return; const x = d[0] * w + Math.sin(time * 0.7 + i) * 8 * z, y = d[1] * h + Math.cos(time * 0.9 + i) * 6 * z, r = 10 * z * 1.5; ctx.globalAlpha = g; ctx.drawImage(blob("255,245,160"), x - r, y - r, r * 2, r * 2); }); ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; }
-      else if (k === "fog" || k === "cloudy") { ctx.fillStyle = k === "fog" ? "rgba(235,240,245,0.28)" : "rgba(60,70,90,0.12)"; ctx.fillRect(0, 0, w, h); }
+      else if (k === "fog" || k === "cloudy") {
+        // soft banks of fog or cloud shadow drifting slowly left to right: each comes in past the left edge and goes out past the right
+        const fog = k === "fog", R = (fog ? 360 : 320) * z, span = w + 2 * R, loop = fog ? 60 : 48; /* a minute or so to cross: slow, like the editor */
+        ctx.save(); ctx.fillStyle = fog ? "rgba(235,240,245,0.2)" : "rgba(60,70,90,0.08)"; ctx.fillRect(0, 0, w, h);
+        if (!fog) ctx.globalCompositeOperation = "multiply";
+        const bl = puff(fog);
+        for (let i = 0; i < (fog ? 14 : 7); i++) {
+          const d = drops[i], rx = ((fog ? 160 : 180) + d[2] * (fog ? 200 : 140)) * z, y = d[1] * h;
+          const x = (((d[0] * span + (time / loop) * span) % span) + span) % span - R;
+          ctx.drawImage(bl, x - rx, y - rx * 0.62, rx * 2, rx * 1.24);
+        }
+        ctx.restore();
+      }
+    }
+    const puffs = {};
+    function puff(fog) { /* one soft round blob, drawn once */
+      if (puffs[fog]) return puffs[fog];
+      const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d"), g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+      if (fog) { g.addColorStop(0, "rgba(245,248,250,0.35)"); g.addColorStop(1, "rgba(245,248,250,0)"); } else { g.addColorStop(0, "rgba(120,130,150,0.35)"); g.addColorStop(1, "rgba(255,255,255,0)"); }
+      x.fillStyle = g; x.fillRect(0, 0, 128, 128); return (puffs[fog] = c);
     }
     // ---------- messages and the score ----------
     function panel(x, y, w, h, fill = "#ffffff") { ctx.fillStyle = "rgba(22,28,46,0.18)"; ctx.beginPath(); ctx.roundRect(x + 3 * dpr, y + 5 * dpr, w, h, 14 * dpr); ctx.fill(); ctx.fillStyle = fill; ctx.beginPath(); ctx.roundRect(x, y, w, h, 14 * dpr); ctx.fill(); ctx.strokeStyle = fill === "#ffffff" ? "#e6e6e6" : fill; ctx.lineWidth = 2 * dpr; ctx.stroke(); }

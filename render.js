@@ -337,7 +337,7 @@
     }
   }
   // How long one pass of the slow weather takes, in seconds. A Motion scene's loop is at least this long.
-  const WEATHER_LOOP = { cloudy: 24, fog: 30, petals: 25, snow: 16, fireflies: 6 };
+  const WEATHER_LOOP = { cloudy: 48, fog: 60, petals: 25, snow: 16, fireflies: 6 };
 
   // Full-size render for export and thumbnails. outScale multiplies the project's pixel scale.
   function renderProject(project, A, outScale = 1, maxSide = 0, t = null) {

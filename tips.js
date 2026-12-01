@@ -1,0 +1,198 @@
+/* Tooltips for every control in the editor. Each control gets a short line saying what it does, shown after the
+   browser's usual hover delay. Controls that already carry their own tooltip keep it. Panels are rebuilt often, so the
+   tooltips are put back on whenever new controls appear. In Spanish the tooltips are translated like everything else. */
+(function () {
+  "use strict";
+  const T = [
+    // header
+    ["#teamChip, #teamName, #gameName", "Change your team name or your game's name"],
+    ["#bUndo", "Undo the last change (Ctrl+Z)"],
+    ["#bRedo", "Redo what you undid (Ctrl+Y)"],
+    ["#bPlay", "Play your game (Esc to stop)"],
+    ["#bSend", "Send your game to the village so everyone can play it on the big screen"],
+    ["#bMenu", "More: download, help, the village, start again"],
+    ["[data-lang-toggle] button[data-l=en]", "Show StoryStitcher in English"],
+    ["[data-lang-toggle] button[data-l=es]", "Show StoryStitcher in Spanish"],
+    ["#mDownload", "Save your game as one file you can open in any browser"],
+    ["#mHelp", "Keys, roles and tips"],
+    ["#mVillage", "Open the village in a new tab"],
+    ["#mNew", "Clear this computer for the next team"],
+    // left panel
+    ["#tAdd", "Characters, creatures and things to put in your world"],
+    ["#tGround", "Paint the ground, and set the time, weather and land"],
+    ["#tMake", "Make your own Threadling or house"],
+    ["#roles button[data-v=player]", "Pick how your player looks"],
+    ["#roles button[data-v=friend]", "Add a friend who says something when the player walks up"],
+    ["#roles button[data-v=enemy]", "Add an enemy that sends the player back to the start"],
+    ["#roles button[data-v=goal]", "Add the goal the player has to reach"],
+    ["#roles button[data-v=door]", "Add a portal that takes the player to another scene"],
+    ["#roles button[data-v=item]", "Add things for the player to collect"],
+    ["#roles button[data-v=scenery]", "Add trees, rocks, houses and anything else that makes the world"],
+    ["#q", "Search all the art by name"],
+    ["#cats button", "Go back to this folder"],
+    ["#lOpen, #lClose", "Show or hide the art panel"],
+    ["#rOpen, #rClose", "Show or hide the settings panel"],
+    // toolbar
+    ["#toolMove", "Move things (V)"],
+    // scenes
+    ["#scenebar .stab.add", "Make a new scene: blank or a copy of this one"],
+    ["#scenebar .stab:not(.add)", "Open this scene"],
+    ["#scenebar .sx", "Delete this scene"],
+    // the scene
+    ["#sName", "Every scene needs its own name"],
+    ["#sStory", "Shown the first time the player arrives in this scene"],
+    ["#gWin button[data-v='']", "The game picks: reach the goal if there is one, otherwise collect everything"],
+    ["#gWin button[data-v=goal]", "The scene ends when the player reaches the goal"],
+    ["#gWin button[data-v=collect]", "The scene ends when the player has collected everything"],
+    ["#gWin2 button[data-v=both]", "Collect everything first, then reach the goal"],
+    ["#gWin2 button[data-v=explore]", "No finish: the player leaves by an edge or a portal"],
+    ["#sThens button[data-then=win]", "Finishing this scene wins the game"],
+    ["#sThens button[data-then=next]", "Finishing this scene goes on to the next one"],
+    ["#sThens button[data-then=new]", "Make a new scene and go on to it"],
+    ["#sThenOther", "Go on to a different scene instead"],
+    ["#sOpenThen", "Open the scene this one leads to"],
+    ["#sTrans button[data-v=auto]", "The game picks how to move between scenes"],
+    ["#sTrans button[data-v=fade]", "Fade to black, then into the next scene"],
+    ["#sTrans button[data-v=circle]", "Close in a circle, then open on the next scene"],
+    ["#sTrans button[data-v=slide]", "Slide across to the next scene"],
+    [".edges select[data-e=n]", "Where the player goes when they walk off the top"],
+    [".edges select[data-e=e]", "Where the player goes when they walk off the right"],
+    [".edges select[data-e=s]", "Where the player goes when they walk off the bottom"],
+    [".edges select[data-e=w]", "Where the player goes when they walk off the left"],
+    ["#sLeft", "Move this scene earlier in the game"],
+    ["#sRight", "Move this scene later in the game"],
+    ["#sDel", "Delete this scene (Ctrl+Z brings it back)"],
+    ["#gTitle", "Your game's name, shown in the village"],
+    ["#gIntro", "Shown when the game starts"],
+    ["#gWinText", "Shown when the player wins"],
+    // a selected piece
+    ["#iRole button[data-v=player]", "Make this the player"],
+    ["#iRole button[data-v=friend]", "Make this a friend who talks"],
+    ["#iRole button[data-v=enemy]", "Make this an enemy"],
+    ["#iRole button[data-v=goal]", "Make this the goal"],
+    ["#iRole button[data-v=door]", "Make this a portal to another scene"],
+    ["#iRole button[data-v=item]", "Make this something to collect"],
+    ["#iRole button[data-v=scenery]", "Make this scenery"],
+    ["#iSpeed button[data-v=slow]", "Moves slowly"],
+    ["#iSpeed button[data-v=normal]", "Moves at a normal speed"],
+    ["#iSpeed button[data-v=fast]", "Moves fast"],
+    ["#iMove button[data-v=idle]", "See it stand"],
+    ["#iMove button[data-v=walk]", "See it walk"],
+    ["#iMove button[data-v=run]", "See it run"],
+    ["#iMove button[data-v=attack]", "See it attack"],
+    ["#iMove button[data-v=defeat]", "See it being defeated"],
+    ["#iMove button", "See this move"],
+    ["#iSize", "Make it bigger or smaller"],
+    ["#iFlip", "Flip it left to right (F)"],
+    ["#iCopy", "Make a copy of it"],
+    ["#iDel", "Take it out of the scene (Delete)"],
+    ["#iDone", "Finish with this piece"],
+    ["#iSay", "What this friend says when the player walks up"],
+    ["#iBeh button[data-v=stand]", "Stays in one place"],
+    ["#iBeh button[data-v=wander]", "Wanders about nearby"],
+    ["#iBeh button[data-v=guard]", "Stays in one place, on guard"],
+    ["#iBeh2 button[data-v=patrol]", "Walks a route you set, there and back"],
+    ["#iBeh2 button[data-v=chase]", "Chases the player when they come close"],
+    ["#iRoute", "Click on the world to add stops to the route"],
+    ["#iClearRoute", "Remove every stop on the route"],
+    ["#iReach", "How close the player can get before being caught"],
+    ["#iRange", "How close the player can get before it starts chasing"],
+    ["#iSight", "It only notices the player inside its cone of sight"],
+    ["#iSightR", "How far it can see"],
+    ["#iNotice button", "How long it takes to notice the player"],
+    ["#iSeen button[data-v=catch]", "Once seen, the player goes back to the start"],
+    ["#iSeen button[data-v=chase]", "Once seen, it chases the player"],
+    ["#iThrows", "It throws ink at the player"],
+    ["#iEvery button", "How often it throws ink"],
+    ["#iInkCol button", "The colour of its ink"],
+    ["#iFollow", "The ink curves after the player"],
+    ["#iInkAny", "Ink the player sends back can knock out any enemy"],
+    [".inkoff input[data-k=obj]", "Ink bounces off trees, houses, signs and other objects"],
+    [".inkoff input[data-k=water]", "Ink bounces off water"],
+    [".inkoff input[data-k=cliff]", "Ink bounces off cliffs"],
+    [".inkoff input[data-k=fence]", "Ink bounces off fences"],
+    ["#iBeat", "The player can knock it out by pressing Space"],
+    ["#iWinText", "Shown when the player reaches this goal"],
+    ["#iSolid", "The player can't walk through it"],
+    ["#iTo", "The scene this portal leads to"],
+    ["#iDoorNew", "Make a new scene for this portal to lead to"],
+    ["#routeUndo", "Remove the last stop"],
+    ["#routeDone", "Finish the route"],
+    // the Tiles tab
+    ["#terr button[data-k=meadow]", "Paint light grass"],
+    ["#terr button[data-k=land]", "Paint grass"],
+    ["#terr button[data-k=sand]", "Paint a sand path"],
+    ["#terr button[data-k=dirt]", "Paint a dirt path"],
+    ["#terr button[data-k=water]", "Paint water: it blocks the way"],
+    ["#terr button[data-k=bridge]", "Paint a bridge across water"],
+    ["#terr button[data-k=cliff]", "Paint raised ground"],
+    ["#terr button[data-k=rock]", "Paint cliffs: they block the way"],
+    ["#terr button[data-k=fence]", "Paint a fence: it blocks the way"],
+    ["#terr button[data-k=wood]", "Paint the Loom's wooden floor"],
+    ["#terr button[data-k=woodwall]", "Paint the Loom's wall: it blocks the way"],
+    ["#terr button[data-k=void]", "Paint the Void: it sends the player back to the start"],
+    ["#terr button[data-k=erase]", "Rub out back to grass (or right-click)"],
+    ["#brush button[data-v='1']", "Paint one tile at a time"],
+    ["#brush button[data-v='2']", "Paint with a medium brush"],
+    ["#brush button[data-v='3']", "Paint with a large brush"],
+    ["#sTime", "The time of day in this scene"],
+    ["#sWeather", "The weather in this scene"],
+    ["#sRegion", "The land's tile set for this scene"],
+    // the Tools tab
+    ["#tRoll", "Make a new Threadling at random"],
+    ["#tFacing", "Turn it to face the other way"],
+    ["#tAdd2", "Put this Threadling in your scene"],
+    ["#hRoll", "Make a new house at random"],
+    ["#hAdd2", "Put this house in your scene"],
+    ["#tFields select, #hFields select", "Change this part"],
+    [".maker summary", "Change each part yourself"],
+    // windows
+    ["#wTeam, #nTeam", "Make up a team name. No real names."],
+    ["#wTitle, #nTitle", "Your game's name. You can change it later."],
+    ["#wExample", "Start with a small finished game to change"],
+    ["#wBlank", "Start with an empty meadow"],
+    ["#nSave", "Save the names"],
+    ["#nCancel, #sCancel, #nsCancel", "Close without changing anything"],
+    ["#sGo", "Send your game to the village"],
+    ["#nsBlank", "Start an empty scene with the tiles you pick"],
+    ["#nsCopy", "Copy this scene, ground and pieces"],
+    ["#nsTiles button", "Start the new scene with these tiles"],
+    ["#nsBack", "Go back to the first choice"],
+    ["#cYes", "Yes, do it"],
+    ["#cNo", "No, keep things as they are"],
+    ["#hClose", "Close the help"],
+    // the village
+    ["#fSession", "Show the games from this workshop"],
+    ["#fAll", "Show every game sent today"],
+    ["#bFs", "Fill the screen with the village"],
+    [".card .play", "Play this game full screen"],
+    ["#fullBack", "Go back to the village (Esc)"],
+    ["#fullRemove", "Remove this game from the village (facilitators)"],
+    ["#mDelPin, #revPin", "The facilitator PIN"],
+    ["#mDelNo, #revClose", "Close without changing anything"],
+    ["#mDelGo", "Remove this game from every screen"],
+    ["#revUnlock", "Unlock the facilitator checks"],
+    ["#revAll", "Hold every new game until a facilitator lets it in"],
+    [".review .ok", "Let this game into the village"],
+  ];
+  // the rules, most specific first so a general one never wins over a specific one
+  function apply(root) {
+    const scope = root && root.querySelectorAll ? root : document;
+    for (const [sel, tip] of T) {
+      let list; try { list = scope.querySelectorAll(sel); } catch (e) { continue; }
+      for (const el of list) {
+        if (el.title && !el.__tip) continue; /* its own tooltip wins */
+        if (el.__tip === tip) continue; /* already ours (and maybe translated) */
+        if (el.__tip && el.__tipSel !== sel) continue; /* a more specific rule got here first */
+        el.__tip = tip; el.__tipSel = sel; el.title = tip;
+        const lb = el.tagName === "INPUT" && (el.type === "checkbox" || el.type === "radio") && el.closest("label"); /* a tick box's words show it too */
+        if (lb && !lb.title) { lb.title = tip; lb.__tip = tip; }
+      }
+    }
+  }
+  let queued = false;
+  const later = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; apply(document); }); };
+  function start() { apply(document); new MutationObserver(later).observe(document.body, { childList: true, subtree: true }); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+  window.TBTips = { apply, rules: T };
+})();

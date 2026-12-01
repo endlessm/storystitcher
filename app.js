@@ -242,14 +242,14 @@ function draw() {
   for (const l of P.layers) {
     const role = roleOf(l), q = R.spriteRect(l, A); if (!q) continue;
     if (sel === l.id) { ctx.strokeStyle = "#e5d550"; ctx.lineWidth = 3 * d; ctx.strokeRect(q.x * z - 2 * d, q.y * z - 2 * d, q.w * z + 4 * d, q.h * z + 4 * d); }
-    if (role === "scenery") continue;
+    if (role === "scenery" || !showLabels) continue;
     const txt = tr(ROLE[role].badge) + (role === "friend" && l.say ? " …" : "") + (role === "door" ? (l.to && sceneNameOf(l.to) ? " → " + sceneNameOf(l.to) : " → ?") : ""), f = `800 ${11 * d}px Nunito`; ctx.font = f;
     const tw = ctx.measureText(txt).width + 14 * d, bx = l.x * z - tw / 2, by = Math.max(2 * d, q.y * z - 20 * d);
     ctx.fillStyle = ROLE[role].col; ctx.beginPath(); ctx.roundRect(bx, by, tw, 17 * d, 9 * d); ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 1.5 * d; ctx.stroke();
     ctx.fillStyle = role === "item" ? "#fff" : "#161c2e"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(txt, l.x * z, by + 9 * d);
   }
   // edges that lead to other scenes
-  if (P.exits && P.scenes) for (const [e, x, y] of [["n", P.worldW / 2, 14], ["e", P.worldW - 14, P.worldH / 2], ["s", P.worldW / 2, P.worldH - 14], ["w", 14, P.worldH / 2]]) {
+  if (P.exits && P.scenes && showLabels) for (const [e, x, y] of [["n", P.worldW / 2, 14], ["e", P.worldW - 14, P.worldH / 2], ["s", P.worldW / 2, P.worldH - 14], ["w", 14, P.worldH / 2]]) {
     const to = P.exits[e] && sceneNameOf(P.exits[e]); if (!to) continue;
     const arrow = { n: "↑ ", e: "", s: "↓ ", w: "← " }[e] + to + (e === "e" ? " →" : ""); ctx.font = `800 ${12 * d}px Nunito`; const tw = ctx.measureText(arrow).width + 18 * d;
     let bx = x * z - tw / 2, by = y * z - 10 * d; if (e === "e") bx = P.worldW * z - tw - 4 * d; if (e === "w") bx = 4 * d;
@@ -319,9 +319,13 @@ cv.addEventListener("contextmenu", (e) => e.preventDefault());
 cv.addEventListener("dragover", (e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
 cv.addEventListener("drop", (e) => { e.preventDefault(); const id = e.dataTransfer.getData("text/x-asset"); if (!id) return; const r = cv.getBoundingClientRect(), [wx, wy] = toWorld(e.clientX - r.left, e.clientY - r.top); addAsset(id, addRole, wx, wy); });
 
-function setTool(t) { tool = t; $("toolMove").classList.toggle("primary", t === "move"); $("toolPaint").classList.toggle("primary", t === "paint"); cv.style.cursor = t === "paint" ? "crosshair" : "default"; if (t === "paint" && routeMode) setRouteMode(false); redraw(); }
+function setTool(t) { tool = t; $("toolMove").classList.toggle("primary", t === "move"); cv.style.cursor = t === "paint" ? "crosshair" : "default"; if (t === "paint" && routeMode) setRouteMode(false); redraw(); }
 $("toolFlip").onclick = () => flipSel();
-$("toolMove").onclick = () => setTool("move"); $("toolPaint").onclick = () => { setTool("paint"); showTab("ground"); };
+$("toolMove").onclick = () => setTool("move");
+// the labels over pieces (YOU, FRIEND, GOAL…) and edges can be hidden while editing; players never see them anyway
+let showLabels = true; try { showLabels = localStorage.getItem("tb_labels") !== "0"; } catch (e) { }
+function setLabels(on) { showLabels = on; try { localStorage.setItem("tb_labels", on ? "1" : "0"); } catch (e) { } $("toolLabels").classList.toggle("primary", on); $("toolLabels").setAttribute("aria-pressed", on); redraw(); }
+$("toolLabels").onclick = () => setLabels(!showLabels); setLabels(showLabels);
 
 // ---------- painting the ground ----------
 const TERR = [["meadow", "Light grass", "#9bd36a"], ["land", "Grass", "#7bbf4e"], ["sand", "Sand path", "#e9cf8f"], ["dirt", "Dirt path", "#b98a5a"], ["water", "Water", "#3fb6b0"], ["bridge", "Bridge", "#a2683a"],
@@ -403,7 +407,7 @@ function folderTile(name, items, onclick) {
 }
 function renderRoles() {
   const box = $("roles"); box.innerHTML = "";
-  for (const k of ROLE_ORDER) { const b = document.createElement("button"); b.className = "role" + (k === addRole ? " on" : ""); b.innerHTML = `<i style="background:${ROLE[k].col}">${k === "item" ? "★" : k === "door" ? "◎" : tr(ROLE[k].name)[0]}</i>${ROLE[k].name}`; b.onclick = () => { addRole = k; libPath = []; renderRoles(); renderLibrary(); }; box.appendChild(b); }
+  for (const k of ROLE_ORDER) { const b = document.createElement("button"); b.className = "role" + (k === addRole ? " on" : ""); b.dataset.v = k; b.innerHTML = `<i style="background:${ROLE[k].col}">${k === "item" ? "★" : k === "door" ? "◎" : tr(ROLE[k].name)[0]}</i>${ROLE[k].name}`; b.onclick = () => { addRole = k; libPath = []; renderRoles(); renderLibrary(); }; box.appendChild(b); }
   $("pickhead").innerHTML = `${esc(ROLE[addRole].ask)}<small>${esc(ROLE[addRole].hint)}</small>`;
 }
 function renderLibrary() {
@@ -654,7 +658,7 @@ const modal = (id, on) => $(id).classList.toggle("on", on);
 $("teamChip").onclick = () => { $("nTeam").value = P.team; $("nTitle").value = P.title; modal("mName", true); setTimeout(() => $("nTeam").focus(), 30); };
 $("nCancel").onclick = () => modal("mName", false);
 $("nSave").onclick = () => { snap(); P.team = $("nTeam").value.trim(); P.title = $("nTitle").value.trim(); syncHeader(); renderInspector(); modal("mName", false); };
-function showTab(t) { for (const [b, p, k] of [["tAdd", "pAdd", "add"], ["tGround", "pGround", "ground"], ["tMake", "pMake", "make"]]) { $(b).classList.toggle("on", t === k); $(p).classList.toggle("on", t === k); } if (t === "make") makersInit(); if (t === "add" && tool === "paint") setTool("move"); }
+function showTab(t) { for (const [b, p, k] of [["tAdd", "pAdd", "add"], ["tGround", "pGround", "ground"], ["tMake", "pMake", "make"]]) { $(b).classList.toggle("on", t === k); $(p).classList.toggle("on", t === k); } if (t === "make") makersInit(); if (t === "ground") setTool("paint"); else if (tool === "paint") setTool("move"); } /* the Tiles tab is for painting */
 $("tAdd").onclick = () => showTab("add"); $("tGround").onclick = () => showTab("ground"); $("tMake").onclick = () => showTab("make");
 const menu = $("menu"); $("bMenu").onclick = (e) => { e.stopPropagation(); menu.classList.toggle("on"); }; addEventListener("click", () => menu.classList.remove("on"));
 $("mHelp").onclick = () => modal("helpBox", true); $("hClose").onclick = () => modal("helpBox", false);
@@ -683,7 +687,7 @@ addEventListener("keydown", (e) => {
   if (k === "delete" || k === "backspace") { e.preventDefault(); removeSel(); return; }
   if (k === "escape") { if (routeMode) setRouteMode(false); else select(null); return; }
   if (k === "f") { flipSel(); return; }
-  if (k === "v") setTool("move"); if (k === "b") setTool("paint");
+  if (k === "v") setTool("move"); if (k === "b") { setTool("paint"); showTab("ground"); } if (k === "l") setLabels(!showLabels);
   const l = selected(); if (k.startsWith("arrow") && l) { e.preventDefault(); snap(); const s = e.shiftKey ? 32 : 4, d = { arrowleft: [-s, 0], arrowright: [s, 0], arrowup: [0, -s], arrowdown: [0, s] }[k]; l.x += d[0]; l.y += d[1]; if (l.path) l.path = l.path.map(([x, y]) => [x + d[0], y + d[1]]); refresh(); }
 });
 
@@ -757,7 +761,7 @@ $("sGo").onclick = async () => {
   try { html = await gameHTML(); } catch (e) { go.disabled = false; go.textContent = "Send it!"; $("sendMsg").textContent = "Couldn't pack the game: " + (e.message || e); return; }
   try {
     const out = await window.TBPack.send(html, { team: P.team, title: P.title }); rememberSent(out); go.textContent = "Sent!";
-    $("sendMsg").innerHTML = "<b>Your game is in the village!</b> Everyone can play it on the big screen. A copy is also saved on this computer.";
+    $("sendMsg").innerHTML = out && out.held ? "<b>Your game is sent!</b> A facilitator will take a quick look before it shows in the village. A copy is also saved on this computer." : "<b>Your game is in the village!</b> Everyone can play it on the big screen. A copy is also saved on this computer.";
     saveFile(fileBase() + ".html", new Blob([html], { type: "text/html" }));
     setTimeout(() => { modal("mSend", false); go.disabled = false; go.textContent = "Send it!"; }, 3500);
   } catch (e) {
@@ -826,10 +830,9 @@ function makersInit() {
   $("tRoll").onclick = () => { MK.t = M.randomThreadling(A.townie, (Math.random() * 1e9) | 0, { facing: MK.t.facing }); renderT(); };
   $("tFacing").onclick = () => { MK.t.facing = MK.t.facing === "right" ? "left" : "right"; renderT(); };
   $("hRoll").onclick = () => { MK.h = M.randomHouse(A, (Math.random() * 1e9) | 0, { flip: MK.h.flip }); renderH(); };
-  $("tAsPlayer").onclick = async () => { const id = await keepMade("threadling"); if (id) { addAsset(id, "player"); showTab("add"); } };
-  $("tAsFriend").onclick = async () => { const id = await keepMade("threadling"); if (id) { addAsset(id, "friend"); showTab("add"); } };
-  $("hAsGoal").onclick = async () => { const id = await keepMade("house"); if (id) { addAsset(id, "goal"); showTab("add"); } };
-  $("hAsScenery").onclick = async () => { const id = await keepMade("house"); if (id) { addAsset(id, "scenery"); showTab("add"); } };
+  /* one button: the piece goes in (a Threadling as a friend, a house as scenery) and is selected, so its role can be changed on the right */
+  $("tAdd2").onclick = async () => { const id = await keepMade("threadling"); if (id) addAsset(id, "friend"); };
+  $("hAdd2").onclick = async () => { const id = await keepMade("house"); if (id) addAsset(id, "scenery"); };
 }
 function renderT() {
   const T = A.townie, o = window.TBMakers.threadlingOptions(T), t = MK.t, f = $("tFields"); f.innerHTML = "";

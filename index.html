@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Threadbare StoryStitcher</title>
+<link rel="icon" type="image/svg+xml" href="icons/spool-make.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/spool-make.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -242,7 +244,7 @@ html[lang=es] .roles{grid-template-columns:repeat(3,1fr)} /* the Spanish role na
     <div class="pane" id="pGround"><div class="ground">
       <h3>Paint the ground</h3>
       <div class="terr" id="terr"></div>
-      <div><label class="hint" style="font-weight:800;font-size:13.5px">Brush size</label><div class="seg" id="brush"><button data-v="1" class="on">Small</button><button data-v="2">Medium</button><button data-v="3">Big</button></div></div>
+      <div><label class="hint" style="font-weight:800;font-size:13.5px">Brush size</label><div class="seg" id="brush"><button data-v="1" class="on">Small</button><button data-v="2">Medium</button><button data-v="3">Large</button></div></div>
       <div class="note"><b>Water, cliffs, fences and Loom walls</b> block the way. <b>The Void</b> sends the player back to the start. Bridges let you cross water, and can start on the tile beside it.</div>
       <h3>Mood</h3>
       <div class="f" style="margin:0"><label for="sTime">Time</label><select id="sTime"></select><label for="sWeather">Weather</label><select id="sWeather"></select><label for="sRegion">Land</label><select id="sRegion"></select></div>
@@ -250,18 +252,18 @@ html[lang=es] .roles{grid-template-columns:repeat(3,1fr)} /* the Spanish role na
     <div class="pane" id="pMake"><div class="makers">
       <section class="maker"><h3>Make a Threadling</h3><div class="mkprev" id="tPrev"></div>
         <div class="mkrow"><button class="btn primary" id="tRoll">Shuffle</button><button class="btn" id="tFacing">⇄ Turn</button></div>
-        <div class="mkrow"><button class="btn" id="tAsPlayer">Use as our player</button><button class="btn" id="tAsFriend">Add as a friend</button></div>
+        <div class="mkrow"><button class="btn" id="tAdd2">Add to scene</button></div>
         <details class="more"><summary>Change each part</summary><div class="f" id="tFields"></div></details></section>
       <section class="maker"><h3>Make a house</h3><div class="mkprev" id="hPrev"></div>
         <div class="mkrow"><button class="btn primary" id="hRoll">Shuffle</button></div>
-        <div class="mkrow"><button class="btn" id="hAsGoal">Add as the goal</button><button class="btn" id="hAsScenery">Add as scenery</button></div>
+        <div class="mkrow"><button class="btn" id="hAdd2">Add to scene</button></div>
         <details class="more"><summary>Change each part</summary><div class="f" id="hFields"></div></details></section>
     </div></div>
   </aside>
   <main class="centre">
     <div class="toolbar">
       <button class="btn small primary narrowOnly lToggle" id="lOpen">+ Add pieces</button>
-      <span class="tool"><button class="btn small" id="toolMove" title="Move things (V)">Move</button><button class="btn small" id="toolPaint" title="Paint the ground (B)">Paint ground</button><button class="btn small" id="toolFlip" title="Flip the selected piece left to right (F)" disabled>⇄ Flip</button></span>
+      <span class="tool"><button class="btn small" id="toolMove" title="Move things (V)">Move</button><button class="btn small" id="toolFlip" title="Flip the selected piece left to right (F)" disabled>⇄ Flip</button><button class="btn small primary" id="toolLabels" aria-pressed="true" title="Show or hide the labels (YOU, FRIEND, GOAL, PORTAL…) while you edit. Players never see them. (L)">Labels</button></span>
       <span id="tip"></span>
       <button class="btn small narrowOnly rToggle" id="rOpen">Settings</button>
     </div>
@@ -326,6 +328,6 @@ html[lang=es] .roles{grid-template-columns:repeat(3,1fr)} /* the Spanish role na
 <div class="toast" id="toast"></div>
 <script src="config.js"></script>
 <script src="i18n.js"></script><script src="i18n_es.js"></script>
-<script src="gen.js"></script><script src="render.js"></script><script src="export.js"></script><script src="assets.js"></script><script src="library.js"></script><script src="makers.js"></script><script src="play.js"></script><script src="pack.js"></script><script src="app.js"></script>
+<script src="gen.js"></script><script src="render.js"></script><script src="export.js"></script><script src="assets.js"></script><script src="library.js"></script><script src="makers.js"></script><script src="play.js"></script><script src="pack.js"></script><script src="app.js"></script><script src="tips.js"></script>
 </body>
 </html>
