@@ -45,12 +45,15 @@
     const R = rnd((SC.seed || pkg.seed || 7) * 31 + 5);
     const frames = pkg.frames, anims = pkg.anims;
     // ---------- the world ----------
-    const cellAt = (x, y) => { const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL); if (cx < 0 || cy < 0 || cx >= G.cols || cy >= G.rows) return 1; return +G.cells[cy * G.cols + cx] || 0; };
-    const solidsOf = (sprites) => sprites.filter((s) => s.role === "scenery" && s.solid).map((s) => { const fw = s.foot ? s.foot[0] : 40, fh = s.foot ? s.foot[1] : 24; return { x0: s.x - fw / 2, y0: s.y - fh, x1: s.x + fw / 2, y1: s.y + 2 }; });
+    // A fence tile blocks only where its posts and rails are drawn (G.fine: an 8 by 8 map for each fence tile).
+    const fineOpen = (i, x, y, cx, cy) => { const m = G.fine && G.fine[i]; return !!m && m[Math.min(7, Math.floor((y - cy * CELL) / 8)) * 8 + Math.min(7, Math.floor((x - cx * CELL) / 8))] !== "1"; };
+    const cellAt = (x, y) => { const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL); if (cx < 0 || cy < 0 || cx >= G.cols || cy >= G.rows) return 1; const i = cy * G.cols + cx, v = +G.cells[i] || 0; return v === 1 && fineOpen(i, x, y, cx, cy) ? 0 : v; };
+    const solidOf = (s) => { const fw = s.foot ? s.foot[0] : 40, fh = s.foot ? s.foot[1] : 24; return { s, x0: s.x - fw / 2, y0: s.y - fh, x1: s.x + fw / 2, y1: s.y + 2 }; };
+    const solidsOf = (sprites) => sprites.filter((s) => s.role === "scenery" && s.solid && !s.away).map(solidOf);
     let solids = [];
     const blockedAt = (x, y) => cellAt(x, y) === 1 || solids.some((b) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1);
     const FOOT = 14;
-    const blocked = (x, y) => blockedAt(x - FOOT, y) || blockedAt(x + FOOT, y) || blockedAt(x, y - FOOT * 0.6) || blockedAt(x, y + 2);
+    const blocked = (x, y) => blockedAt(x - FOOT, y) || blockedAt(x + FOOT, y) || blockedAt(x, y - 6) || blockedAt(x, y + 2) || blockedAt(x - FOOT, y - 6) || blockedAt(x + FOOT, y - 6);
     // ---------- the cast ----------
     let S = [], player = null, items = [], goals = [], enemies = [], friends = [], doors = [], win = "explore";
     // ---------- actions: idle, walk, run, attack and defeat, as the game plays them ----------
@@ -75,9 +78,12 @@
       for (const s of cast) s.f0faceLeft = !!s.flip; /* a piece placed facing left keeps facing the way it walks */
       let pl = cast.find((s) => s.role === "player");
       if (!pl && prevPlayer) { pl = { ...prevPlayer, i: -1, sx: sc.W / 2, sy: sc.H / 2, dead: false, gone: false }; cast.push(pl); }
-      const its = cast.filter((s) => s.role === "item"), gls = cast.filter((s) => s.role === "goal");
-      return (SS[i] = { S: cast, player: pl, items: its, goals: gls, enemies: cast.filter((s) => s.role === "enemy"), friends: cast.filter((s) => s.role === "friend"), doors: cast.filter((s) => s.role === "door"),
-        win: sc.win || (gls.length ? (its.length ? "both" : "goal") : its.length ? "collect" : "explore"), got: 0, solids: solidsOf(sc.sprites) });
+      // pieces a goal makes appear wait, out of the game, until it is reached
+      for (const g of cast) if (g.role === "goal" && g.show) for (const k of g.show) if (cast[k] && cast[k] !== pl) cast[k].away = true;
+      const here = cast.filter((s) => !s.away), its = here.filter((s) => s.role === "item"), gls = here.filter((s) => s.role === "goal");
+      const ends = cast.some((s) => s.role === "goal" && s.fin !== 0), anyItems = cast.some((s) => s.role === "item");
+      return (SS[i] = { S: here, cast, player: pl, items: its, goals: gls, enemies: here.filter((s) => s.role === "enemy"), friends: here.filter((s) => s.role === "friend"), doors: here.filter((s) => s.role === "door"),
+        win: sc.win || (ends ? (anyItems ? "both" : "goal") : anyItems ? "collect" : "explore"), got: 0, solids: solidsOf(cast) });
     }
     function useScene(i, prevPlayer) {
       if (SS[si]) SS[si].got = got;
@@ -105,7 +111,7 @@
       if (o.edge && prev) { ax = Math.max(0, Math.min(W, ax)); ay = Math.max(0, Math.min(H, ay)); }
       [ax, ay] = clearSpot(ax, ay);
       player.x0 = ax; player.y0 = ay; if (prev && prev !== player) player.f0 = prev.flip;
-      doorArmed = false; blobs = []; splats = []; inkDrops = []; sparks = []; talking = null; msg = null;
+      doorArmed = false; blobs = []; splats = []; inkDrops = []; sparks = []; talking = null; msg = null; ending = null;
       resetRun(); if (prev && o.edge) player.flip = prev.flip;
     }
     // Leave this scene for scene `to`, with one of the transitions: fade, circle (closing on the player) or slide.
@@ -127,13 +133,34 @@
     }
     // Finishing a scene (its goal, or everything collected) goes on to the next scene, to a scene of its own choosing,
     // or wins the game.
-    function finishScene() {
-      const t = SC.then, to = t === -1 ? -1 : t == null ? (si + 1 < SCENES.length ? si + 1 : -1) : t;
+    function finishScene(own) {
+      const t = own != null ? own : SC.then, to = t === -1 ? -1 : t == null ? (si + 1 < SCENES.length ? si + 1 : -1) : t;
       if (to < 0 || !SCENES[to]) return won(); go(to, { finish: true });
     }
     const gameIntro = () => ({ title: pkg.title || T("A Threadbare story", "Una historia de Threadbare"), by: pkg.team ? T("by ", "de ") + pkg.team : "", text: [pkg.intro, SCENES[0].story].filter(Boolean).join("\n\n"), go: T("Press an arrow key to start", "Pulsa una flecha para empezar") });
     let caughtUntil = 0, tapAct = false, got = 0, tries = 0, state = attract ? "run" : "intro", msg = null, msgUntil = 0, shake = 0, wonAt = 0, sparks = [], talking = null, keys = {}, last = 0, raf = 0, time = 0, alive = true;
     const say = (text, secs = 2.2) => { msg = text; msgUntil = time + secs; };
+    // Goals as triggers. Reaching a goal can show its message, bring in pieces that were waiting, and take pieces away;
+    // a goal that finishes the scene then goes on (after its message, if it has one).
+    let ending = null;
+    const here = () => SS[si];
+    const itemTotal = () => items.length + here().cast.filter((s) => s.role === "item" && s.away && !s.left).length; /* items still to appear count too */
+    const listOf = (c, s) => ({ item: c.items, goal: c.goals, enemy: c.enemies, friend: c.friends, door: c.doors })[s.role];
+    function puff(s, cols) { for (let k = 0; k < 18; k++) sparks.push({ x: s.x, y: s.y - 24, vx: (R() - 0.5) * 300, vy: -R() * 280 - 40, life: 0.5 + R() * 0.5, c: cols[k % cols.length] }); }
+    function bring(s) {
+      if (!s.away || s.left) return; const c = here(); s.away = false; c.S.push(s); const L = listOf(c, s); if (L && !L.includes(s)) L.push(s);
+      if (s.role === "scenery" && s.solid) c.solids.push(solidOf(s));
+      s.x = s.x0; s.y = s.y0; s.st = "idle"; s.stT = 0; puff(s, ["#e5d550", "#fffbd8", "#63c9c9"]);
+    }
+    function take(s) {
+      if (s.left || s === player) return; const c = here(); if (!s.away && !s.hidden) puff(s, ["#fffbd8", "#b9c3d9"]); s.away = true; s.left = true;
+      for (const L of [c.S, listOf(c, s), c.solids]) if (L) { const k = L.findIndex((o) => o === s || o.s === s); if (k >= 0) L.splice(k, 1); }
+      if (talking === s) talking = null;
+    }
+    function reach(g) {
+      const c = here(); for (const k of g.show || []) if (c.cast[k]) bring(c.cast[k]); for (const k of g.hide || []) if (c.cast[k]) take(c.cast[k]);
+      if (g.msg) say(g.msg, 3.2);
+    }
     function resetRun() {
       blobs = []; for (const s of S) { s.inkT = null; s.throwing = false; s.repT = null; s.aware = 0; s.hunt = null; s.seeing = false; s.dir = null; s.alertT = -9; }
       for (const s of S) { if (s.dead) continue; s.x = s.x0; s.y = s.y0; s.flip = s.f0; s.pi = 0; s.pd = 1; s.moving = false; s.tx = s.x0; s.ty = s.y0; s.chasing = false; s.alertUntil = 0; s.st = "idle"; s.stT = 0; }
@@ -141,7 +168,7 @@
     // opts.start: the editor plays from the scene being worked on; everything else starts at the first scene.
     const START = Math.max(0, Math.min(SCENES.length - 1, opts.start || 0));
     function restart() {
-      SS = []; visited = new Set([START]); si = START; tr = null;
+      SS = []; visited = new Set([START]); si = START; tr = null; ending = null;
       let prev = null; for (let j = START; j >= 0 && !prev; j--) prev = castOf(j, null).player; /* a scene with no player of its own borrows one */
       useScene(START, prev); if (player) { player.x0 = player.sx; player.y0 = player.sy; }
       blobs = []; resetRun(); got = 0; tries = 0; sparks = []; introT = START ? { title: sceneName(SC.name), by: pkg.title || "", text: SC.story || "", go: T("Press an arrow key to start", "Pulsa una flecha para empezar") } : gameIntro(); state = attract ? "run" : "intro"; msg = null; wonAt = 0;
@@ -248,15 +275,21 @@
       // collectibles
       for (const it of items) if (!it.hidden && Math.hypot(player.x - it.x, player.y - (it.y - 10)) < 42) {
         it.hidden = true; got++; for (let k = 0; k < 14; k++) sparks.push({ x: it.x, y: it.y - 20, vx: (R() - 0.5) * 240, vy: -R() * 260 - 60, life: 0.6 + R() * 0.4, c: k % 2 ? "#e5d550" : "#fffbd8" });
-        if (got === items.length && win === "collect") return finishScene(); say(got === items.length ? T("You found them all!", "¡Los encontraste todos!") : T(`Found ${got} of ${items.length}`, `Encontraste ${got} de ${items.length}`), 1.6);
+        const total = itemTotal(); if (got >= total && win === "collect") return finishScene(); say(got >= total ? T("You found them all!", "¡Los encontraste todos!") : T(`Found ${got} of ${total}`, `Encontraste ${got} de ${total}`), 1.6);
       }
       // the goal
-      for (const g of goals) {
+      if (ending) { if (time >= ending.at) { const to = ending.to; ending = null; return finishScene(to); } }
+      else for (const g of goals) {
+        if (g.fired) continue; /* a goal that doesn't finish the scene does its work once */
         const r = g.box || [60, 60], inside = player.x > g.x - r[0] / 2 - 20 && player.x < g.x + r[0] / 2 + 20 && player.y > g.y - r[1] - 10 && player.y < g.y + 34;
-        if (inside) {
-          if ((win === "both" || win === "collect") && got < items.length) { if (!msg || time > msgUntil - 1.2) say(T(`Find all ${items.length} first! You have ${got}.`, `¡Primero encuentra los ${items.length}! Tienes ${got}.`), 1.8); }
-          else return finishScene();
+        if (!inside) continue;
+        const fin = g.fin !== 0, total = itemTotal();
+        if (fin && (win === "both" || win === "collect") && got < total) {
+          if (!g.done) { g.done = true; reach(g); continue; } /* what it brings in may be what there is to collect */
+          if (!msg || time > msgUntil - 1.2) say(T(`Find all ${total} first! You have ${got}.`, `¡Primero encuentra los ${total}! Tienes ${got}.`), 1.8); continue;
         }
+        g.fired = true; if (!g.done) { g.done = true; reach(g); } else if (fin && g.msg) { say(g.msg, 3.2); }
+        if (fin) { if (g.msg) { ending = { at: time + 2.2, to: g.to }; break; } return finishScene(g.to); }
       }
       // doors: walk in to go to another scene. A door only works once the player has stepped away from where they arrived.
       let inDoor = null;
@@ -377,7 +410,7 @@
     function inkWall(b, x, y) {
       const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL); if (cx < 0 || cy < 0 || cx >= G.cols || cy >= G.rows) return true;
       const off = b.off == null ? "obj,water,cliff,fence" : b.off;
-      if (G.kind) { const k = KIND[G.kind[cy * G.cols + cx]]; if (k && off.includes(k)) return true; }
+      if (G.kind) { const i = cy * G.cols + cx, k = KIND[G.kind[i]]; if (k && off.includes(k) && !fineOpen(i, x, y, cx, cy)) return true; }
       else if (cellAt(x, y) === 1) return true; /* games made before: everything blocked bounces */
       return off.includes("obj") && solids.some((s) => x > s.x0 && x < s.x1 && y > s.y0 && y < s.y1);
     }
@@ -481,7 +514,7 @@
       if (SC._bg) ctx.drawImage(SC._bg, 0, 0, W, H);
       const vis = S.filter((s) => !s.hidden && !s.gone).sort((a, b) => a.y + (a.z || 0) - (b.y + (b.z || 0)));
       // goals glow softly so players can find them
-      if (!attract) for (const g of goals) { const p = 0.5 + 0.5 * Math.sin(time * 3); ctx.save(); ctx.globalAlpha = 0.25 + 0.25 * p; ctx.fillStyle = "#e5d550"; ctx.beginPath(); ctx.ellipse(g.x, g.y, 46 + 8 * p, 16 + 3 * p, 0, 0, TAU); ctx.fill(); ctx.restore(); }
+      if (!attract) for (const g of goals) if (!g.fired) { const p = 0.5 + 0.5 * Math.sin(time * 3); ctx.save(); ctx.globalAlpha = 0.25 + 0.25 * p; ctx.fillStyle = "#e5d550"; ctx.beginPath(); ctx.ellipse(g.x, g.y, 46 + 8 * p, 16 + 3 * p, 0, 0, TAU); ctx.fill(); ctx.restore(); }
       if (!attract) for (const d of doors) if (d.to != null) { const p = 0.5 + 0.5 * Math.sin(time * 3 + 1); ctx.save(); ctx.globalAlpha = 0.22 + 0.22 * p; ctx.fillStyle = "#63c9c9"; ctx.beginPath(); ctx.ellipse(d.x, d.y + 6, 40 + 6 * p, 14 + 2 * p, 0, 0, TAU); ctx.fill(); ctx.restore(); }
       if (!attract && SC.exits) edgeMarks();
       /* the catch zone is shown in the editor only; in play the enemy is just itself */
@@ -617,7 +650,7 @@
     raf = requestAnimationFrame(tick);
     return {
       stop() { alive = false; cancelAnimationFrame(raf); removeEventListener("keydown", kd); removeEventListener("keyup", ku); },
-      pause(v) { paused = v; }, restart, get state() { return state; }, draw,
+      pause(v) { paused = v; }, restart, get state() { return state; }, get player() { return player; }, get scene() { return si; }, get cast() { return S; }, draw,
     };
   }
   global.TBPlay = { create, load };

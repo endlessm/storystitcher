@@ -78,6 +78,24 @@
         cells += vd ? "2" : water || cliff || fence || wall ? "1" : "0";
         kind += vd ? "." : water ? "w" : cliff ? "c" : fence ? "f" : wall ? "l" : ".";
       }
+      // A cliff's stone face hangs one tile below its top, so that tile is blocked as well.
+      const face = (x, y) => !T.get("cliff", x, y) && T.get("cliff", x, y - 1) >= 1 && !T.get("void", x, y);
+      for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const i = y * cols + x; if (cells[i] === "0" && face(x, y)) { cells = cells.slice(0, i) + "1" + cells.slice(i + 1); kind = kind.slice(0, i) + "c" + kind.slice(i + 1); } }
+      // A fence fills only part of its tile: each fence tile gets an 8 by 8 map of where its posts and rails are drawn.
+      let fine = null;
+      if (kind.includes("f")) {
+        const fc = document.createElement("canvas"); fc.width = cols * CELL; fc.height = rows * CELL; const fx = fc.getContext("2d"); fx.imageSmoothingEnabled = false;
+        R.drawTerrain(fx, T, "fence", (x, y) => T.get("fence", x, y) === 1, A, P.region || "standard");
+        const px = fx.getImageData(0, 0, fc.width, fc.height).data; fine = {};
+        for (let i = 0; i < kind.length; i++) if (kind[i] === "f") {
+          const cx = (i % cols) * CELL, cy = Math.floor(i / cols) * CELL; let m = "";
+          for (let by = 0; by < 8; by++) for (let bx = 0; bx < 8; bx++) {
+            let n = 0; for (let yy = 0; yy < 8; yy++) for (let xx = 0; xx < 8; xx++) if (px[((cy + by * 8 + yy) * fc.width + cx + bx * 8 + xx) * 4 + 3] > 160) n++;
+            m += n >= 12 ? "1" : "0";
+          }
+          fine[i] = m;
+        }
+      }
       const sprites = [];
       for (const l of P.layers) {
         if (l.type !== "sprite" || l.hidden) continue; const a = A.get(l.asset); if (!a) continue;
@@ -102,16 +120,28 @@
       if (role === "enemy") { s.beh = l.beh || "patrol"; s.speed = l.speed || "normal"; s.range = l.range || 3; s.reach = Math.max(1, Math.min(5, l.reach || 1)); if (l.path && l.path.length) s.path = l.path.map((p) => [Math.round(p[0]), Math.round(p[1])]); if (s.beh === "patrol" && !s.path) s.beh = "wander"; }
         if (role === "friend") { s.say = String(l.say || "").slice(0, 300); s.beh = l.beh === "wander" ? "wander" : "stand"; }
         if (role === "player") s.speed = l.speed || "normal";
-        sprites.push(s);
+        if (role === "goal") { /* what reaching it does: finish the scene (or not), a message, pieces that appear or disappear */
+          if (l.fin === false) s.fin = 0; if (l.msg) s.msg = String(l.msg).slice(0, 200);
+          if (l.fin !== false && l.goTo) { const t = l.goTo === "win" ? -1 : ix(l.goTo); if (t != null && t !== si) s.to = t; }
+          s._show = (l.show || []).slice(); s._hide = (l.hide || []).slice();
+        }
+        s._id = l.id; sprites.push(s);
       }
       // only one player: the first one placed
       let seen = false; for (const s of sprites) if (s.role === "player") { if (seen) s.role = "scenery"; seen = true; }
+      // goals point at the pieces they make appear or disappear by their place in this list; the player never does either
+      const at = (id) => sprites.findIndex((s) => s._id === id && s.role !== "player");
+      for (const s of sprites) if (s._show) {
+        const sh = s._show.map(at).filter((k) => k >= 0), hd = s._hide.map(at).filter((k) => k >= 0); delete s._show; delete s._hide;
+        if (sh.length) s.show = sh; if (hd.length) s.hide = hd;
+      }
+      for (const s of sprites) delete s._id;
       const lights = R.lightsOf(P, A).map((l) => ({ x: Math.round(l.x), y: Math.round(l.y), c: l.c, r: Math.round(l.r), e: +(Math.min(1.6, l.e) * ((G.TIMES[P.time] || {}).lights > 0 ? 0.55 : 0.25)).toFixed(2) }));
       const ex = {}; for (const e of ["n", "e", "s", "w"]) { const t = P.exits && P.exits[e] ? ix(P.exits[e]) : null; if (t != null && t !== si) ex[e] = t; }
       const then = !P.then || P.then === "auto" ? null : P.then === "win" ? -1 : ix(P.then);
       return { id: ids[si], name: P.sceneName || "Scene " + (si + 1), story: P.story || "", win: P.win || null, then, exits: Object.keys(ex).length ? ex : undefined, trans: P.trans || "auto",
         W, H, tint: ((G.TIMES[P.time] || G.TIMES.midday).tint || [255, 255, 255]).slice(), lights, weather: P.weather || "clear", seed: P.seed || 1, sat: P.saturation == null ? 1.2 : P.saturation,
-        grid: { cols, rows, cells, kind }, sprites, bg: opts.dataURLs ? bg.toDataURL("image/png") : bg };
+        grid: { cols, rows, cells, kind, fine }, sprites, bg: opts.dataURLs ? bg.toDataURL("image/png") : bg };
     });
     const blow = A.blow ? pic({ img: A.blow, x: 0, y: 0, w: 300, h: 300, ox: 150, oy: 150 }) : undefined; /* the repel's air stream */
     const seeing = list.some((q) => q.layers.some((l) => l.role === "enemy" && l.sight)); /* the guard's cone of sight and its "!" */
@@ -129,7 +159,7 @@
 
   // One HTML file that plays the game in any browser, with nothing else needed.
   let engineSrc = null;
-  async function engine() { if (engineSrc) return engineSrc; const r = await fetch("play.js"); if (!r.ok) throw new Error("Couldn't read the game engine."); return (engineSrc = await r.text()); }
+  async function engine() { if (engineSrc) return engineSrc; const tag = document.querySelector('script[src*="play.js"]'), r = await fetch(tag ? tag.getAttribute("src") : "play.js"); /* the same version as the page plays */ if (!r.ok) throw new Error("Couldn't read the game engine."); return (engineSrc = await r.text()); }
   const escJSON = (o) => JSON.stringify(o).replace(/</g, "\\u003c");
   const escHTML = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   async function toHTML(pkg) {

@@ -355,5 +355,5 @@
   }
   function hiddenTerrain(project) { const h = {}; for (const l of project.layers) if (l.type === "terrain" && l.hidden) h[l.key] = true; return h; }
 
-  global.TBRender = { drawWorld, motionLoop, frameAt, phaseOf, hash01, Terrain, TERRAIN_LAYERS, terrainCanvas, ordered, drawSprite, spriteRect, effects, renderProject, hiddenTerrain, lightsOf, decode, encode };
+  global.TBRender = { drawTerrain, drawWorld, motionLoop, frameAt, phaseOf, hash01, Terrain, TERRAIN_LAYERS, terrainCanvas, ordered, drawSprite, spriteRect, effects, renderProject, hiddenTerrain, lightsOf, decode, encode };
 })(window);

@@ -18,7 +18,7 @@ const ROLE = {
   player: { name: "Player", badge: "YOU", col: "#4697ac", ask: "Pick how your player looks", hint: "This is who you move with the arrow keys. There's one player." },
   friend: { name: "Friend", badge: "FRIEND", col: "#43b566", ask: "Pick how your friend looks", hint: "Friends say something when the player walks up to them." },
   enemy: { name: "Enemy", badge: "ENEMY", col: "#e76161", ask: "Pick how your enemy looks", hint: "If an enemy touches the player, the player goes back to the start." },
-  goal: { name: "Goal", badge: "GOAL", col: "#e5d550", ask: "Pick a goal to reach", hint: "Reach the goal to finish the game." },
+  goal: { name: "Goal", badge: "GOAL", col: "#e5d550", ask: "Pick a goal to reach", hint: "Reaching a goal can finish the scene, show a message, and make things appear or disappear." },
   door: { name: "Portal", badge: "PORTAL", col: "#63c9c9", ask: "Pick a portal: a mine entrance, a doorway or anything that leads somewhere", hint: "When the player walks into it, they go to another scene." },
   item: { name: "Collectible", badge: "★", col: "#846ec1", ask: "Pick something to collect", hint: "The player picks these up. Add as many as you like." },
   scenery: { name: "Scenery", badge: "", col: "#947f70", ask: "Pick scenery for your world", hint: "Trees, rocks, houses: anything that makes the world." },
@@ -248,6 +248,18 @@ function draw() {
     ctx.fillStyle = ROLE[role].col; ctx.beginPath(); ctx.roundRect(bx, by, tw, 17 * d, 9 * d); ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 1.5 * d; ctx.stroke();
     ctx.fillStyle = role === "item" ? "#fff" : "#161c2e"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(txt, l.x * z, by + 9 * d);
   }
+  // pieces a goal brings in or takes away: a dashed outline and a tag, and lines from the selected goal to them
+  const selG = P.layers.find((g) => g.id === sel && roleOf(g) === "goal");
+  for (const l of P.layers) {
+    const sh = goalsFor(l, "show").length, hd = goalsFor(l, "hide").length; if (!sh && !hd) continue; const q = R.spriteRect(l, A); if (!q) continue;
+    const linked = selG && ((selG.show || []).includes(l.id) || (selG.hide || []).includes(l.id));
+    if (selG && linked) { ctx.strokeStyle = "rgba(214,170,40,.9)"; ctx.lineWidth = 2 * d; ctx.setLineDash([5 * d, 5 * d]); ctx.beginPath(); ctx.moveTo(selG.x * z, (selG.y - 20) * z); ctx.lineTo(l.x * z, (l.y - 20) * z); ctx.stroke(); }
+    if (!showLabels && !linked) continue;
+    ctx.strokeStyle = sh ? "rgba(214,170,40,.95)" : "rgba(146,65,89,.9)"; ctx.lineWidth = 2 * d; ctx.setLineDash([6 * d, 4 * d]); ctx.strokeRect(q.x * z - 4 * d, q.y * z - 4 * d, q.w * z + 8 * d, q.h * z + 8 * d); ctx.setLineDash([]);
+    const txt = tr(sh ? "✦ appears" : "✕ disappears"), f = `800 ${10 * d}px Nunito`; ctx.font = f; const tw = ctx.measureText(txt).width + 12 * d, bx = l.x * z - tw / 2, by = (q.y + q.h) * z + 4 * d;
+    ctx.fillStyle = sh ? "#fff6c2" : "#f6dbe3"; ctx.beginPath(); ctx.roundRect(bx, by, tw, 15 * d, 8 * d); ctx.fill(); ctx.fillStyle = sh ? "#6b5a10" : "#924159"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(txt, l.x * z, by + 8 * d);
+  }
+  ctx.setLineDash([]);
   // edges that lead to other scenes
   if (P.exits && P.scenes && showLabels) for (const [e, x, y] of [["n", P.worldW / 2, 14], ["e", P.worldW - 14, P.worldH / 2], ["s", P.worldW / 2, P.worldH - 14], ["w", 14, P.worldH / 2]]) {
     const to = P.exits[e] && sceneNameOf(P.exits[e]); if (!to) continue;
@@ -548,7 +560,7 @@ function renderInspector() {
     html += `<div class="q"><label for="iTo">Where does it lead?</label><select id="iTo" class="sel"><option value="">Nowhere yet</option>${others.map((r) => `<option value="${esc(r.id)}" ${l.to === r.id ? "selected" : ""}>${esc(sceneName(r))}</option>`).join("")}</select>
       <span class="hint">When the player walks into it, they go to that scene. If that scene has a portal back here, they come out in front of it.</span><button class="btn small" id="iDoorNew">Make a new scene for it</button></div>`;
   }
-  if (role === "goal") html += `<div class="q"><label for="iWinText">What players see when they get here</label><textarea id="iWinText" maxlength="200" placeholder="You made it home!">${esc(P.winText)}</textarea></div>`;
+  if (role === "goal") html += goalHTML(l);
   if (role === "scenery") { const solid = l.solid == null ? window.TBPack.defaultSolid(a) : l.solid; html += `<div class="q"><label><input type="checkbox" id="iSolid" ${solid ? "checked" : ""}> Blocks the way</label><span class="hint">Ticked: the player and enemies walk around it.</span></div>`; }
   html += `<hr><div class="q"><label for="iSize">Size</label><input type="range" id="iSize" min="0.5" max="2.5" step="0.1" value="${l.scale || 1}"></div>
     <div class="row"><button class="btn" id="iFlip" title="Flip left to right (F)">⇄ Flip</button><button class="btn" id="iCopy">Copy</button></div>
@@ -561,6 +573,7 @@ function renderInspector() {
   bindSeg("iBeh", beh); bindSeg("iBeh2", beh);
   if ($("iSay")) { $("iSay").onfocus = () => snap(); $("iSay").oninput = (e) => { l.say = e.target.value; redraw(); markDirty(); }; }
   if ($("iWinText")) { $("iWinText").onfocus = () => snap(); $("iWinText").oninput = (e) => { P.winText = e.target.value; markDirty(); }; }
+  if (role === "goal") bindGoal(l);
   if ($("iRoute")) $("iRoute").onclick = () => setRouteMode(!routeMode);
   if ($("iClearRoute")) $("iClearRoute").onclick = () => { snap(); l.path = []; refresh(); syncRoute(); };
   if ($("iRange")) { $("iRange").onpointerdown = () => snap(); $("iRange").oninput = (e) => { l.range = +e.target.value; e.target.previousElementSibling.querySelector(".hint").textContent = l.range + " tiles"; redraw(); markDirty(); }; }
@@ -584,6 +597,45 @@ function renderInspector() {
   $("iSize").onpointerdown = () => snap(); $("iSize").oninput = (e) => { l.scale = +e.target.value; redraw(); markDirty(); };
   $("iFlip").onclick = flipSel; $("iCopy").onclick = copySel; $("iDel").onclick = removeSel; $("iDone").onclick = () => select(null);
 }
+
+// ---------- goals as triggers: what reaching a goal does ----------
+// A goal can finish the scene (going where the scene says, or somewhere of its own), show a message, and make pieces
+// appear (they wait, out of the game, until then) or disappear (a gate opens, a wall of rocks goes). l.fin false: it
+// doesn't finish the scene. l.msg: its message. l.show, l.hide: the ids of the pieces. l.goTo: "", "win" or a scene id.
+const pieceName = (o) => { const a = A.get(o.asset), role = roleOf(o), same = P.layers.filter((x) => x.asset === o.asset && roleOf(x) === role); return tr(pretty(a || {})) + (same.length > 1 ? " " + (same.indexOf(o) + 1) : ""); };
+function goalHTML(l) {
+  const fin = l.fin !== false, others = P.layers.filter((o) => o !== l && roleOf(o) !== "player");
+  const scenes = P.scenes ? P.scenes.filter((r) => r.id !== P.sceneId) : [];
+  const picks = (k) => !others.length ? `<span class="hint">${esc(tr("Add some pieces to this scene first."))}</span>` :
+    `<div class="gpicks">${others.map((o) => { const r = roleOf(o), on = (l[k] || []).includes(o.id), off = (l[k === "show" ? "hide" : "show"] || []).includes(o.id);
+      return `<label class="gpick${on ? " on" : ""}${off ? " dim" : ""}"><input type="checkbox" data-k="${k}" data-id="${esc(o.id)}" ${on ? "checked" : ""} ${off ? "disabled" : ""}><span class="dot" style="background:${ROLE[r].col}"></span>${esc(pieceName(o))}<i>${esc(tr(ROLE[r].name))}</i></label>`; }).join("")}</div>`;
+  let h = `<div class="q gtrig"><label>When the player gets here…</label><span class="hint">Tick everything it should do. A goal can do several things at once.</span>
+    <label class="gopt"><input type="checkbox" id="gtFin" ${fin ? "checked" : ""}> Finish this scene</label>`;
+  if (fin) h += `<div class="gsub"><label for="gtTo">Then</label><select id="gtTo" class="sel"><option value="">${esc(tr("What “How this scene ends” says"))}</option><option value="win" ${l.goTo === "win" ? "selected" : ""}>${esc(tr("Win the game"))}</option>${scenes.map((r) => `<option value="${esc(r.id)}" ${l.goTo === r.id ? "selected" : ""}>${esc(tr("Go to {name}", { name: sceneName(r) }))}</option>`).join("")}</select>
+      <label for="iWinText">What players see when they win</label><textarea id="iWinText" maxlength="200" placeholder="You made it home!">${esc(P.winText)}</textarea></div>`;
+  else h += `<div class="gsub"><span class="hint">The scene goes on. The goal stops glowing once the player has reached it.</span></div>`;
+  h += `<label class="gopt"><input type="checkbox" id="gtMsgOn" ${l.msg != null ? "checked" : ""}> Show a message</label>`;
+  if (l.msg != null) h += `<div class="gsub"><textarea id="gtMsg" maxlength="200" placeholder="${esc(tr("The gate creaks open…"))}">${esc(l.msg)}</textarea></div>`;
+  h += `<label class="gopt"><input type="checkbox" id="gtShowOn" ${l.show ? "checked" : ""}> Make things appear</label>`;
+  if (l.show) h += `<div class="gsub"><span class="hint">Ticked pieces are hidden when the game starts and pop in when the player gets here: more collectibles, enemies, friends, a portal…</span>${picks("show")}</div>`;
+  h += `<label class="gopt"><input type="checkbox" id="gtHideOn" ${l.hide ? "checked" : ""}> Make things disappear</label>`;
+  if (l.hide) h += `<div class="gsub"><span class="hint">Ticked pieces vanish when the player gets here: open a gate, clear a path, chase the enemies away.</span>${picks("hide")}</div>`;
+  return h + `</div>`;
+}
+function bindGoal(l) {
+  const on = (id, fn) => { const e = $(id); if (e) e.onchange = (ev) => { snap(); fn(ev.target); renderInspector(); redraw(); markDirty(); }; };
+  on("gtFin", (t) => { if (t.checked) delete l.fin; else l.fin = false; });
+  on("gtTo", (t) => { if (t.value) l.goTo = t.value; else delete l.goTo; });
+  on("gtMsgOn", (t) => { if (t.checked) l.msg = l.msg || ""; else delete l.msg; });
+  on("gtShowOn", (t) => { if (t.checked) l.show = l.show || []; else delete l.show; });
+  on("gtHideOn", (t) => { if (t.checked) l.hide = l.hide || []; else delete l.hide; });
+  if ($("gtMsg")) { $("gtMsg").onfocus = () => snap(); $("gtMsg").oninput = (e) => { l.msg = e.target.value; markDirty(); }; }
+  for (const c of document.querySelectorAll(".gpick input")) c.onchange = () => {
+    snap(); const k = c.dataset.k, id = c.dataset.id, L = (l[k] = (l[k] || []).filter((x) => x !== id)); if (c.checked) L.push(id); renderInspector(); redraw(); markDirty();
+  };
+}
+// which goals bring a piece in, or take it away
+const goalsFor = (o, k) => P.layers.filter((g) => roleOf(g) === "goal" && (g[k] || []).includes(o.id));
 
 // ---------- how a character moves: the game's own idle, walk, run, attack and defeat ----------
 const MOVE_NAMES = { idle: "Idle", walk: "Walk", run: "Run", attack: "Attack", defeat: "Defeat" };

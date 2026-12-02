@@ -434,3 +434,16 @@ TBi18n.add({ /* removing a workshop */
   "Remove this game?": "¿Quitar este juego?",
 });
 TBi18n.add({ "“{w}” and its heading leave All Day. Its games stay in the Village and join the workshop before it.": "«{w}» y su título salen de Todo el día. Sus juegos siguen en la Aldea y pasan al taller anterior." });
+TBi18n.add({ /* goals as triggers */
+  "Reaching a goal can finish the scene, show a message, and make things appear or disappear.": "Llegar a una meta puede terminar la escena, mostrar un mensaje y hacer que aparezcan o desaparezcan cosas.",
+  "When the player gets here…": "Cuando el jugador llega aquí…", "Tick everything it should do. A goal can do several things at once.": "Marca todo lo que debe hacer. Una meta puede hacer varias cosas a la vez.",
+  "Finish this scene": "Terminar esta escena", "Then": "Después", "What “How this scene ends” says": "Lo que diga «Cómo termina esta escena»", "Go to {name}": "Ir a {name}",
+  "The scene goes on. The goal stops glowing once the player has reached it.": "La escena sigue. La meta deja de brillar cuando el jugador llega.",
+  "Show a message": "Mostrar un mensaje", "The gate creaks open…": "La puerta se abre chirriando…",
+  "Make things appear": "Hacer que aparezcan cosas", "Make things disappear": "Hacer que desaparezcan cosas",
+  "Ticked pieces are hidden when the game starts and pop in when the player gets here: more collectibles, enemies, friends, a portal…": "Las piezas marcadas están escondidas al empezar y aparecen cuando el jugador llega: más coleccionables, enemigos, amigos, un portal…",
+  "Ticked pieces vanish when the player gets here: open a gate, clear a path, chase the enemies away.": "Las piezas marcadas desaparecen cuando el jugador llega: abre una puerta, despeja un camino, ahuyenta a los enemigos.",
+  "Add some pieces to this scene first.": "Primero añade algunas piezas a esta escena.", "✦ appears": "✦ aparece", "✕ disappears": "✕ desaparece",
+});
+TBi18n.add({ "Reaching this goal ends the scene. Untick it to keep playing": "Llegar a esta meta termina la escena. Desmárcalo para seguir jugando", "Where finishing here takes the player": "Adónde va el jugador al terminar aquí",
+  "Show words when the player gets here": "Muestra palabras cuando el jugador llega", "Pick pieces that wait hidden, then pop in": "Elige piezas que esperan escondidas y luego aparecen", "Pick pieces that vanish when the player gets here": "Elige piezas que desaparecen cuando el jugador llega" });
