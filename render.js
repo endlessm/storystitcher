@@ -177,7 +177,7 @@
     for (const l of project.layers) if (l.type === "sprite" && !l.hidden) { const a = A.get(l.asset); if (a && a.mo) D = Math.max(D, a.mo.total / (l.speed || 1)); }
     D = Math.min(4, Math.round(D * 20) / 20);
     D = Math.max(D, WEATHER_LOOP[project.weather] || 0); /* slow clouds, fog and petals need a longer loop */
-    if (project.flicker !== false && project.layers.some((l) => l.type === "light" && !l.hidden)) D = Math.max(D, 4); /* candlelight needs time to wander, or it looks like a pulse */
+    if (project.flicker !== false && (project.layers.some((l) => l.type === "light" && !l.hidden) || (project.lights || []).length)) D = Math.max(D, 4); /* candlelight needs time to wander, or it looks like a pulse */
     const wa = waterAnimOf(project, A); if (wa && project._T && hasWater(project._T)) D = Math.max(D, WATER_PASS(wa));
     return D;
   }
@@ -236,12 +236,37 @@
   }
 
   // ---------- light, time and weather ----------
+  // Lights, as in the Threadbare Engine and SceneStitcher: soft glows added over the scene, strongest at dusk and night,
+  // each with a kind that sets its colour, size, brightness and how it flickers. Fireflies are a small drifting swarm.
+  // A scene's own lights are project.lights; torches, campfires and lamps placed as pieces glow by themselves too.
+  const LIGHT_KINDS = {
+    campfire: { name: "Campfire", c: [255, 140, 50], size: 1.7, e: 1.3, f: 1 },
+    torch: { name: "Torch", c: [255, 176, 84], size: 1.15, e: 1.1, f: 0.75 },
+    lantern: { name: "Lantern", c: [255, 212, 128], size: 1.05, e: 1, f: 0.3 },
+    candle: { name: "Candle", c: [255, 196, 120], size: 0.6, e: 0.9, f: 0.6 },
+    magic: { name: "Magic", c: [120, 200, 255], size: 1.3, e: 1.1, f: 0 },
+    moon: { name: "Moonlight", c: [176, 196, 255], size: 3, e: 0.75, f: 0 },
+    fireflies: { name: "Fireflies", c: [214, 255, 120], size: 1.5, e: 1, f: 0, sw: 1 },
+  };
+  const GLOWS = /antorcha|lampara|lámpara|vitral|stealth fire|campfire|bonfire(?! sign)|\btorch|lantern|candle|brazier|\blamp\b/i;
+  // what a piece glows as: l.glow false never, a kind name always, or by itself when it looks like a light (scenery only)
+  function glowOf(l, a) {
+    if (!a || l.glow === false || a.act) return null; if (typeof l.glow === "string" && LIGHT_KINDS[l.glow]) return l.glow;
+    if (l.glow != null || (l.role && l.role !== "scenery") || a.window) return null; /* pieces with their own lit window already glow at night */ const n = (a.name || "") + " " + (a.key || "");
+    if (!GLOWS.test(n)) return null; return /fire|bonfire|brazier/i.test(n) ? "campfire" : /antorcha|torch/i.test(n) ? "torch" : /candle/i.test(n) ? "candle" : "lantern";
+  }
+  function lightOf(l, kind) { const k = LIGHT_KINDS[kind] || LIGHT_KINDS.lantern; return { c: l.colour || k.c, r: 128 * (l.size == null ? k.size : l.size), e: l.energy == null ? k.e : l.energy, f: l.flicker == null ? k.f : l.flicker, sw: k.sw ? 1 : 0 }; }
   function lightsOf(project, A) {
     const T = TIMES[project.time] || TIMES.midday, out = [];
-    for (const l of project.layers) if (l.type === "light" && !l.hidden) out.push({ x: l.x, y: l.y, c: l.colour || [255, 200, 110], r: 128 * (l.size || 1), e: l.energy == null ? 1 : l.energy });
+    for (const l of project.layers) if (l.type === "light" && !l.hidden) out.push({ x: l.x, y: l.y, c: l.colour || [255, 200, 110], r: 128 * (l.size || 1), e: l.energy == null ? 1 : l.energy, f: 1 });
+    for (const l of project.lights || []) if (!l.hidden) out.push({ x: l.x, y: l.y, ...lightOf(l, l.kind) });
+    for (const l of project.layers) {
+      if (l.type !== "sprite" || l.hidden) continue; const a = A.get(l.asset), g = glowOf(l, a); if (!g) continue;
+      const sc = (l.scale || 1) * (a.k || 1), top = l.y - a.ay * sc; out.push({ x: l.x, y: Math.round(top + a.h * sc * 0.35), ...lightOf({}, g) });
+    }
     if (T.lights > 0) for (const l of project.layers) {
       if (l.type !== "sprite" || l.hidden) continue; const a = A.get(l.asset); if (!a || !a.window) continue;
-      out.push({ x: l.x + a.window[0] * (l.flip ? -1 : 1), y: l.y + a.window[1], c: a.window[2] || [255, 210, 90], r: a.window[3] || 110, e: 0.9 * T.lights });
+      out.push({ x: l.x + a.window[0] * (l.flip ? -1 : 1), y: l.y + a.window[1], c: a.window[2] || [255, 210, 90], r: a.window[3] || 110, e: 0.9 * T.lights, f: 0.3 });
     }
     return out;
   }
@@ -256,23 +281,41 @@
     x.fillStyle = g; x.fillRect(0, 0, 128, 128); return (BLOBS[key] = c);
   }
   function drawBlob(c, b, x, y, r, alpha) { if (alpha <= 0.003 || r <= 0) return; c.globalAlpha = Math.min(1, alpha); c.drawImage(b, x - r, y - r, r * 2, r * 2); }
+  // Fireflies: a few small lights drifting round a spot, each glowing up and fading on its own rhythm, over a faint haze.
+  function fireflyAt(l, k, time) { /* world position and glow (0 to 1) of firefly k at a time in seconds */
+    const h = (s) => hash01(l.x * 0.017 + l.y * 0.031 + k * 3.7 + s), R = l.r * 0.55;
+    const a = h(1) * 6.283 + time * (0.25 + h(2) * 0.35) * (h(3) > 0.5 ? 1 : -1), d = R * (0.25 + 0.75 * h(4));
+    const x = l.x + Math.cos(a) * d + Math.sin(time * (0.8 + h(5)) + k) * 10, y = l.y + Math.sin(a) * d * 0.6 + Math.cos(time * (0.7 + h(6)) + k) * 8;
+    return [x, y, Math.max(0, Math.sin(time * (0.9 + h(7) * 1.4) + h(8) * 6.283)) ** 1.5];
+  }
+  function swarm(ctx, l, toScreen, z, t, D, dim) {
+    const rgb = l.c.join(","), n = Math.max(4, Math.round(l.r / 128 * 7)), e = Math.min(1.6, l.e);
+    const [cx, cy] = toScreen(l.x, l.y); drawBlob(ctx, blob([[0, rgb, 0.5], [1, rgb, 0]]), cx, cy, l.r * z * 0.7, e * dim * 0.35);
+    for (let k = 0; k < n; k++) {
+      const time = t == null ? 1.3 + k * 0.9 : (t / (D || 6)) * 6.283 * 2, [x, y, g] = fireflyAt(l, k, time), [sx, sy] = toScreen(x, y), gg = t == null ? 0.55 + 0.45 * hash01(k + l.x) : g;
+      drawBlob(ctx, blob([[0, "255,255,230", 1], [0.25, rgb, 0.9], [1, rgb, 0]]), sx, sy, 16 * z, e * gg);
+    }
+  }
   function effects(ctx, project, A, W, H, toScreen, z, t, D) {
     const T = TIMES[project.time] || TIMES.midday, moving = t != null && D > 0;
     ctx.save(); ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = `rgb(${T.tint.join(",")})`; ctx.fillRect(0, 0, W, H); ctx.restore();
     ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.imageSmoothingEnabled = true;
     lightsOf(project, A).forEach((l, i) => {
+      const f = l.f == null ? 1 : l.f, rgb = l.c.join(","), dim = T.lights > 0 ? 0.55 : 0.25;
+      if (l.sw) { swarm(ctx, l, toScreen, z, moving ? t : null, D, dim); return; }
       // In Motion, lights flicker like candlelight: several wobbles at different speeds (each a whole number of times
-      // a loop, so GIFs and videos meet up), every light on its own timing, with a slight sway of the flame.
+      // a loop, so GIFs and videos meet up), every light on its own timing, with a slight sway of the flame. How much
+      // depends on the light: a campfire dances, a lantern barely moves, magic and moonlight stay still.
       let fl = 1, jx = 0, jy = 0;
-      if (moving && project.flicker !== false) {
+      if (moving && project.flicker !== false && f > 0) {
         const ph = hash01(i * 7.31 + l.x * 0.013 + l.y * 0.007) * 6.283, TAU = 2 * Math.PI, w = (hz, k) => Math.sin(TAU * Math.max(1, Math.round(hz * D)) * t / D + ph * k);
         const n = 0.42 * w(0.9, 1) + 0.28 * w(2.3, 2.7) + 0.18 * w(3.7, 4.1) + 0.12 * w(5.9, 5.3); /* -1 to 1, mostly gentle */
         const gutter = Math.max(0, w(1.6, 3.3) * w(0.7, 1.9)); /* now and then the flame dips */
-        fl = 1 + 0.2 * n - 0.16 * gutter * gutter;
-        jx = 1.6 * w(1.2, 2.2); jy = 1.1 * w(1.9, 3.8); /* the flame sways a little */
+        fl = 1 + f * (0.2 * n - 0.16 * gutter * gutter);
+        jx = f * 1.6 * w(1.2, 2.2); jy = f * 1.1 * w(1.9, 3.8); /* the flame sways a little */
       }
-      const [sx0, sy0] = toScreen(l.x, l.y), sx = sx0 + jx * z, sy = sy0 + jy * z, r = l.r * z * (moving ? 0.94 + 0.06 * fl : 1), e = Math.min(1.6, l.e) * (T.lights > 0 ? 0.55 : 0.25) * fl;
-      const rgb = l.c.join(","); drawBlob(ctx, blob([[0, rgb, 1], [0.45, rgb, 0.45], [1, rgb, 0]]), sx, sy, r, e);
+      const [sx0, sy0] = toScreen(l.x, l.y), sx = sx0 + jx * z, sy = sy0 + jy * z, r = l.r * z * (moving ? 0.94 + 0.06 * fl : 1), e = Math.min(1.6, l.e) * dim * fl;
+      drawBlob(ctx, blob([[0, rgb, 1], [0.45, rgb, 0.45], [1, rgb, 0]]), sx, sy, r, e);
     });
     ctx.restore();
     const kind = project.weather, u = moving ? t / D : null;
@@ -369,5 +412,5 @@
   }
   function hiddenTerrain(project) { const h = {}; for (const l of project.layers) if (l.type === "terrain" && l.hidden) h[l.key] = true; return h; }
 
-  global.TBRender = { drawTerrain, attachedParts, drawWorld, motionLoop, frameAt, phaseOf, hash01, Terrain, TERRAIN_LAYERS, terrainCanvas, ordered, drawSprite, spriteRect, effects, renderProject, hiddenTerrain, lightsOf, decode, encode };
+  global.TBRender = { LIGHT_KINDS, glowOf, drawTerrain, attachedParts, drawWorld, motionLoop, frameAt, phaseOf, hash01, Terrain, TERRAIN_LAYERS, terrainCanvas, ordered, drawSprite, spriteRect, effects, renderProject, hiddenTerrain, lightsOf, decode, encode };
 })(window);

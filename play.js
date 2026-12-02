@@ -530,7 +530,25 @@
       ctx.save(); ctx.translate(view.ox + sx, view.oy + sy); ctx.beginPath(); ctx.rect(0, 0, W * z, H * z); ctx.clip();
       if (SC.tint && SC.tint.join() !== "255,255,255") { ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = `rgb(${SC.tint.join(",")})`; ctx.fillRect(0, 0, W * z, H * z); }
       ctx.globalCompositeOperation = "lighter"; ctx.imageSmoothingEnabled = true;
-      for (const l of SC.lights || []) { const fl = 1 + 0.08 * Math.sin(time * 5 + l.x * 0.01), r = l.r * z * fl; ctx.globalAlpha = Math.min(1, l.e); ctx.drawImage(blob(l.c.join(",")), l.x * z - r, l.y * z - r, r * 2, r * 2); }
+      for (const l of SC.lights || []) {
+        const rgb = l.c.join(",");
+        if (l.sw) { /* fireflies: small lights drifting round their spot, each glowing up and fading on its own rhythm */
+          const n = Math.max(4, Math.round(l.r / 128 * 7)); ctx.globalAlpha = Math.min(1, l.e * 0.35); const R0 = l.r * z * 0.7; ctx.drawImage(blob(rgb), l.x * z - R0, l.y * z - R0, R0 * 2, R0 * 2);
+          for (let k = 0; k < n; k++) {
+            const h = (s) => { const v = Math.sin((l.x * 0.017 + l.y * 0.031 + k * 3.7 + s) * 127.1) * 43758.5453; return v - Math.floor(v); }, R = l.r * 0.55;
+            const a = h(1) * TAU + time * (0.25 + h(2) * 0.35) * (h(3) > 0.5 ? 1 : -1), d = R * (0.25 + 0.75 * h(4));
+            const x = l.x + Math.cos(a) * d + Math.sin(time * (0.8 + h(5)) + k) * 10, y = l.y + Math.sin(a) * d * 0.6 + Math.cos(time * (0.7 + h(6)) + k) * 8;
+            const g = Math.max(0, Math.sin(time * (0.9 + h(7) * 1.4) + h(8) * TAU)) ** 1.5, r = 16 * z;
+            ctx.globalAlpha = Math.min(1, l.e * 4 * g); ctx.drawImage(blob("255,250,200"), x * z - r * 0.5, y * z - r * 0.5, r, r); ctx.drawImage(blob(rgb), x * z - r, y * z - r, r * 2, r * 2);
+          }
+          continue;
+        }
+        /* a flame wobbles at several speeds at once and dips now and then; how much depends on the light (f) */
+        const f = l.f == null ? 1 : l.f, p = l.x * 0.013 + l.y * 0.007, n = 0.42 * Math.sin(time * 5.6 + p) + 0.28 * Math.sin(time * 14.5 + p * 2.7) + 0.18 * Math.sin(time * 23 + p * 4.1) + 0.12 * Math.sin(time * 37 + p * 5.3);
+        const dip = Math.max(0, Math.sin(time * 10 + p * 3.3) * Math.sin(time * 4.4 + p * 1.9)), fl = 1 + f * (0.2 * n - 0.16 * dip * dip), r = l.r * z * (0.94 + 0.06 * fl);
+        const jx = f * 1.6 * Math.sin(time * 7.5 + p * 2.2) * z, jy = f * 1.1 * Math.sin(time * 12 + p * 3.8) * z;
+        ctx.globalAlpha = Math.max(0, Math.min(1, l.e * fl)); ctx.drawImage(blob(rgb), l.x * z + jx - r, l.y * z + jy - r, r * 2, r * 2);
+      }
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
       weather(z); ctx.restore();
       if (!attract) { overlay(z, sx, sy); }

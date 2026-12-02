@@ -453,3 +453,19 @@ TBi18n.add({ /* the Collision layer */
   "Block this tile with an invisible wall": "Bloquea esta casilla con un muro invisible", "Let players walk here, even on water, cliffs or fences": "Deja pasar a los jugadores aquí, incluso sobre agua, acantilados o cercas",
   "Take collision paint away": "Quita la pintura de colisión", "Tint every tile players can't walk on": "Colorea cada casilla por la que no se puede pasar",
 });
+TBi18n.add({ /* lights */
+  "Add a light": "Añadir una luz", "Drag its round handle to move it. Lights glow brightest at dusk and night (Time, in the Tiles tab).": "Arrastra su asa redonda para moverla. Las luces brillan más al anochecer y de noche (Hora, en la pestaña Casillas).",
+  "Campfire": "Fogata", "Torch": "Antorcha", "Lantern": "Farol", "Candle": "Vela", "Magic": "Magia", "Moonlight": "Luz de luna", "Fireflies": "Luciérnagas",
+  "This light": "Esta luz", "Light settings": "Ajustes de la luz", "Light": "Luz", "What kind of light?": "¿Qué tipo de luz?",
+  "Picking a kind sets its colour, size and flicker. Change them below.": "Elegir un tipo fija su color, tamaño y parpadeo. Cámbialos abajo.",
+  "Colour": "Color", "Warm": "Cálida", "Fire": "Fuego", "Gold": "Dorada", "Any colour": "Cualquier color", "Brightness": "Brillo", "Flicker": "Parpadeo",
+  "Still": "Quieta", "Gentle": "Suave", "Flickery": "Titilante", "Dancing": "Danzante",
+  "Lights glow brightest at dusk and night, so this scene shows them well.": "Las luces brillan más al anochecer y de noche, así que esta escena las luce bien.",
+  "Lights are faint in daylight and glow brightest at dusk and night.": "Las luces son tenues de día y brillan más al anochecer y de noche.",
+  "Make this scene night": "Hacer de noche esta escena",
+  "Lights glow brightest at dusk and night. Try Time: Night in the Tiles tab, or the button in the light's settings.": "Las luces brillan más al anochecer y de noche. Prueba Hora: Noche en la pestaña Casillas, o el botón en los ajustes de la luz.",
+  "Gives off light": "Da luz", "It glows like this, brightest at dusk and night.": "Brilla así, más al anochecer y de noche.",
+  "For torches, fires, lamps and anything magic. Torches, campfires and lamps glow by themselves.": "Para antorchas, fuegos, lámparas y cualquier cosa mágica. Las antorchas, fogatas y lámparas brillan solas.",
+  "Add a campfire light": "Añade la luz de una fogata", "Add a torch light": "Añade la luz de una antorcha", "Add a lantern light": "Añade la luz de un farol", "Add a candle light": "Añade la luz de una vela",
+  "Add a magic glow": "Añade un brillo mágico", "Add moonlight": "Añade luz de luna", "Add a few fireflies": "Añade unas luciérnagas",
+});

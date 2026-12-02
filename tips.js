@@ -73,6 +73,8 @@
     ["#iRole button[data-v=door]", "Make this a portal to another scene"],
     ["#iRole button[data-v=item]", "Make this something to collect"],
     ["#iRole button[data-v=scenery]", "Make this scenery"],
+    ["#lightAdd_campfire", "Add a campfire light"], ["#lightAdd_torch", "Add a torch light"], ["#lightAdd_lantern", "Add a lantern light"], ["#lightAdd_candle", "Add a candle light"],
+    ["#lightAdd_magic", "Add a magic glow"], ["#lightAdd_moon", "Add moonlight"], ["#lightAdd_fireflies", "Add a few fireflies"],
     ["#coll_c_block", "Block this tile with an invisible wall"],
     ["#coll_c_open", "Let players walk here, even on water, cliffs or fences"],
     ["#coll_c_clear", "Take collision paint away"],

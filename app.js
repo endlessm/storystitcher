@@ -40,7 +40,7 @@ const roleOf = (l) => (l && ROLE[l.role] ? l.role : "scenery");
 // ---------- the project ----------
 function blankProject() {
   const p = { id: "g_" + Date.now().toString(36), team: "", title: "", intro: "", winText: "", win: "", worldW: WORLD_W, worldH: WORLD_H, pixelScale: 1, outW: WORLD_W, outH: WORLD_H,
-    region: "standard", time: "midday", weather: "clear", saturation: 1.15, seed: 1 + Math.floor(Math.random() * 99999), autoDepth: true, layers: [], imports: {} };
+    region: "standard", time: "midday", weather: "clear", saturation: 1.15, seed: 1 + Math.floor(Math.random() * 99999), autoDepth: true, layers: [], lights: [], imports: {} };
   p._T = R.Terrain.empty(G.dims(WORLD_W, WORLD_H), "grass"); return p;
 }
 function serial(p = P) { if (p === P && P.scenes) flushScene(); const o = {}; for (const k in p) if (k[0] !== "_") o[k] = p[k]; o.terrain = p._T.toJSON(); return o; }
@@ -268,6 +268,13 @@ function draw() {
     ctx.fillStyle = "#63c9c9"; ctx.beginPath(); ctx.roundRect(bx, by, tw, 20 * d, 10 * d); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2 * d; ctx.stroke();
     ctx.fillStyle = "#161c2e"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(arrow, bx + tw / 2, by + 10.5 * d);
   }
+  // lights: a small sun to grab (only while labels are on, or when it is the one selected), and its reach when selected
+  for (const l of P.lights || []) {
+    const on = sel === l.id; if (!showLabels && !on) continue; const k = R.LIGHT_KINDS[l.kind] || R.LIGHT_KINDS.lantern, c = (l.colour || k.c).join(","), x = l.x * z, y = l.y * z;
+    if (on) { const rr = 128 * (l.size == null ? k.size : l.size) * z; ctx.strokeStyle = `rgba(${c},.9)`; ctx.lineWidth = 2 * d; ctx.setLineDash([6 * d, 5 * d]); ctx.beginPath(); ctx.arc(x, y, rr, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
+    ctx.fillStyle = `rgb(${c})`; ctx.strokeStyle = on ? "#e5d550" : "#fff"; ctx.lineWidth = (on ? 3 : 2) * d; ctx.beginPath(); ctx.arc(x, y, 10 * d, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = "rgba(22,28,46,.55)"; ctx.lineWidth = 1.5 * d; for (let i = 0; i < 8; i++) { const an = i * Math.PI / 4; ctx.beginPath(); ctx.moveTo(x + Math.cos(an) * 13 * d, y + Math.sin(an) * 13 * d); ctx.lineTo(x + Math.cos(an) * 17 * d, y + Math.sin(an) * 17 * d); ctx.stroke(); }
+  }
   // the Collision layer: shown while painting it, or with "Show where you can't walk" ticked
   if (showColl || (tool === "paint" && paintKind.startsWith("c_"))) {
     const T = P._T, cols = Math.ceil(P.worldW / CELL), rows = Math.ceil(P.worldH / CELL), s = CELL * z;
@@ -312,6 +319,8 @@ cv.addEventListener("pointerdown", (e) => {
   if (st) { if (sel !== st.l.id) { sel = st.l.id; if (narrowR()) drawer("r", true); } drag = { mode: "stop", l: st.l, i: st.i, moved: false }; refresh(); return; }
   if (routeMode) { const l = selected(); if (l && wx >= 0 && wy >= 0 && wx <= P.worldW && wy <= P.worldH) { snap(); l.path = l.path || []; l.path.push([Math.round(wx), Math.round(wy)]); syncRoute(); refresh(); } return; }
   if (tool === "paint") { snap(); painted = false; drag = { mode: "paint", erase: e.button === 2 }; paintAt(wx, wy, drag.erase); return; }
+  const lt = hitLight(wx, wy);
+  if (lt) { if (sel !== lt.id && narrowR()) drawer("r", true); sel = lt.id; drag = { mode: "light", wx, wy, l: lt, x: lt.x, y: lt.y, moved: false }; refresh(); return; }
   const hit = hitLayer(wx, wy);
   if (hit) { if (sel !== hit.id && narrowR()) drawer("r", true); sel = hit.id; drag = { mode: "move", wx, wy, l: hit, x: hit.x, y: hit.y, path: hit.path ? hit.path.map((p) => p.slice()) : null, moved: false }; }
   else { sel = null; drag = null; }
@@ -320,12 +329,17 @@ cv.addEventListener("pointerdown", (e) => {
 cv.addEventListener("pointermove", (e) => {
   if (!P || game) return; const r = cv.getBoundingClientRect(), [wx, wy] = toWorld(e.clientX - r.left, e.clientY - r.top);
   if (tool === "paint") { const b = [Math.floor(wx / CELL), Math.floor(wy / CELL)]; if (!brushAt || b[0] !== brushAt[0] || b[1] !== brushAt[1]) { brushAt = b; redraw(); } }
-  else if (!drag) cv.style.cursor = hitStop(wx, wy) ? "grab" : routeMode ? "crosshair" : hitLayer(wx, wy) ? "grab" : "default";
+  else if (!drag) cv.style.cursor = hitStop(wx, wy) || hitLight(wx, wy) ? "grab" : routeMode ? "crosshair" : hitLayer(wx, wy) ? "grab" : "default";
   if (!drag) return;
   if (drag.mode === "paint") paintAt(wx, wy, drag.erase);
   else if (drag.mode === "stop") {
     if (!drag.moved) { drag.moved = true; snap(); } cv.style.cursor = "grabbing";
     drag.l.path[drag.i] = [Math.round(Math.max(0, Math.min(P.worldW, wx))), Math.round(Math.max(0, Math.min(P.worldH, wy)))]; redraw();
+  }
+  else if (drag.mode === "light") {
+    const dx = wx - drag.wx, dy = wy - drag.wy; if (!drag.moved && Math.hypot(dx, dy) * view.z < 3) return;
+    if (!drag.moved) { drag.moved = true; snap(); } cv.style.cursor = "grabbing";
+    drag.l.x = Math.round(Math.max(0, Math.min(P.worldW, drag.x + dx))); drag.l.y = Math.round(Math.max(0, Math.min(P.worldH, drag.y + dy))); redraw();
   }
   else if (drag.mode === "move") {
     const dx = wx - drag.wx, dy = wy - drag.wy; if (!drag.moved && Math.hypot(dx, dy) * view.z < 4) return;
@@ -407,8 +421,19 @@ function setRole(l, role) {
   snap(); if (role === "player") for (const o of P.layers) if (o !== l && roleOf(o) === "player") { o.role = "scenery"; toast("Only one player: the old one is scenery now."); }
   l.role = role; if (role === "enemy" && !l.beh) { l.beh = "patrol"; l.speed = "normal"; l.range = 3; } if (role === "friend" && l.say == null) { l.say = ""; l.beh = "stand"; } refresh();
 }
-function removeSel() { const l = selected(); if (!l) return; snap(); P.layers = P.layers.filter((x) => x !== l); sel = null; setRouteMode(false); refresh(); }
-function copySel() { const l = selected(); if (!l) return; if (roleOf(l) === "player") { toast("There's only one player."); return; } snap(); const c = { ...JSON.parse(JSON.stringify(l)), id: uidOf(), x: l.x + 40, y: l.y + 20 }; if (c.path) c.path = c.path.map(([x, y]) => [x + 40, y + 20]); P.layers.push(c); sel = c.id; refresh(); }
+// ---------- lights: campfires, torches, lanterns, candles, magic, moonlight and fireflies ----------
+// A scene's lights are P.lights (each scene has its own). They are picked and dragged by the round handle in the middle.
+const selLight = () => (sel && P.lights ? P.lights.find((l) => l.id === sel) || null : null);
+function addLight(kind) {
+  snap(); P.lights = P.lights || []; const [x, y] = dropPoint(); const l = { id: "lt" + uidOf(), kind, x: Math.round(x), y: Math.round(y) };
+  P.lights.push(l); sel = l.id; if (narrowL()) drawer("l", false); if (narrowR()) drawer("r", true); refresh();
+  const T = G.TIMES[P.time] || {}; if (!(T.lights > 0)) toast("Lights glow brightest at dusk and night. Try Time: Night in the Tiles tab, or the button in the light's settings.", 5200);
+}
+function hitLight(wx, wy) { const r = 16 / view.z; for (const l of (P.lights || []).slice().reverse()) if (Math.hypot(l.x - wx, l.y - wy) <= r) return l; return null; }
+function removeSel() { const lt = selLight(); if (lt) { snap(); P.lights = P.lights.filter((x) => x !== lt); sel = null; refresh(); return; }
+  const l = selected(); if (!l) return; snap(); P.layers = P.layers.filter((x) => x !== l); sel = null; setRouteMode(false); refresh(); }
+function copySel() { const lt = selLight(); if (lt) { snap(); const c = { ...JSON.parse(JSON.stringify(lt)), id: "lt" + uidOf(), x: lt.x + 40, y: lt.y + 20 }; P.lights.push(c); sel = c.id; refresh(); return; }
+  const l = selected(); if (!l) return; if (roleOf(l) === "player") { toast("There's only one player."); return; } snap(); const c = { ...JSON.parse(JSON.stringify(l)), id: uidOf(), x: l.x + 40, y: l.y + 20 }; if (c.path) c.path = c.path.map(([x, y]) => [x + 40, y + 20]); P.layers.push(c); sel = c.id; refresh(); }
 function flipSel() { const l = selected(); if (!l) return; snap(); l.flip = !l.flip; refresh(); }
 
 // ---------- patrol routes ----------
@@ -498,6 +523,7 @@ function checklist() {
   return `<div class="check">${rows.map(([ok, t]) => `<span class="${ok ? "ok" : ""}"><i>${ok ? "✓" : ""}</i>${esc(t)}</span>`).join("")}</div>`;
 }
 function renderInspector() {
+  if (P && selLight()) return lightInspector(selLight());
   const box = $("insp"), l = selected(); $("toolFlip").disabled = !l; box.style.setProperty("--rc", l ? (ROLE[l.role] || ROLE.scenery).col : "#4697ac"); $("rTitle").textContent = l ? "This piece" : "Your game"; $("rOpen").textContent = l ? "Piece settings" : "Game settings";
   if (!P) { box.innerHTML = ""; return; }
   if (!l) {
@@ -584,6 +610,7 @@ function renderInspector() {
   }
   if (role === "goal") html += goalHTML(l);
   if (role === "scenery") { const solid = l.solid == null ? window.TBPack.defaultSolid(a) : l.solid; html += `<div class="q"><label><input type="checkbox" id="iSolid" ${solid ? "checked" : ""}> Blocks the way</label><span class="hint">Ticked: the player and enemies walk around it.</span></div>`; }
+  if (a && !a.act) { const g = R.glowOf(l, a); html += `<div class="q"><label><input type="checkbox" id="iGlow" ${g ? "checked" : ""}> Gives off light</label>${g ? seg("iGlowKind", Object.entries(R.LIGHT_KINDS).filter(([k, v]) => !v.sw && k !== "moon").map(([k, v]) => [k, v.name]), g) : ""}<span class="hint">${g ? "It glows like this, brightest at dusk and night." : "For torches, fires, lamps and anything magic. Torches, campfires and lamps glow by themselves."}</span></div>`; }
   html += `<hr><div class="q"><label for="iSize">Size</label><input type="range" id="iSize" min="0.5" max="2.5" step="0.1" value="${l.scale || 1}"></div>
     <div class="row"><button class="btn" id="iFlip" title="Flip left to right (F)">⇄ Flip</button><button class="btn" id="iCopy">Copy</button></div>
     <div class="row"><button class="btn" id="iDel" style="color:#924159">Remove</button><button class="btn" id="iDone">Done</button></div>`;
@@ -615,9 +642,38 @@ function renderInspector() {
   if ($("iSightR")) { $("iSightR").onpointerdown = () => snap(); $("iSightR").oninput = (e) => { l.sightRange = +e.target.value; e.target.previousElementSibling.querySelector(".hint").textContent = l.sightRange + " tiles"; redraw(); markDirty(); }; }
   bindSeg("iNotice", (v) => { snap(); l.notice = +v; refresh(); });
   bindSeg("iSeen", (v) => { snap(); l.seen = v; refresh(); });
+  if ($("iGlow")) $("iGlow").onchange = (e) => { snap(); const auto = R.glowOf({ ...l, glow: undefined }, a); if (e.target.checked) { if (auto) delete l.glow; else l.glow = "lantern"; } else l.glow = false; refresh(); markDirty(); };
+  bindSeg("iGlowKind", (v) => { snap(); l.glow = v; refresh(); markDirty(); });
   if ($("iSolid")) $("iSolid").onchange = (e) => { snap(); l.solid = e.target.checked; markDirty(); };
   $("iSize").onpointerdown = () => snap(); $("iSize").oninput = (e) => { l.scale = +e.target.value; redraw(); markDirty(); };
   $("iFlip").onclick = flipSel; $("iCopy").onclick = copySel; $("iDel").onclick = removeSel; $("iDone").onclick = () => select(null);
+}
+
+// ---------- a light's settings ----------
+const LIGHT_COLS = [["Warm", [255, 200, 110]], ["Fire", [255, 140, 50]], ["Gold", [255, 222, 120]], ["White", [240, 240, 255]], ["Blue", [120, 200, 255]], ["Green", [150, 255, 140]], ["Pink", [255, 140, 200]], ["Purple", [180, 130, 255]]];
+const hexOf = (c) => "#" + c.map((v) => v.toString(16).padStart(2, "0")).join("");
+function lightInspector(l) {
+  const box = $("insp"), k = R.LIGHT_KINDS[l.kind] || R.LIGHT_KINDS.lantern, col = l.colour || k.c, size = l.size == null ? k.size : l.size, en = l.energy == null ? k.e : l.energy, fl = l.flicker == null ? k.f : l.flicker;
+  $("toolFlip").disabled = true; box.style.setProperty("--rc", hexOf(col)); $("rTitle").textContent = "This light"; $("rOpen").textContent = "Light settings";
+  const T = G.TIMES[P.time] || {}, dark = T.lights > 0;
+  box.innerHTML = `<div class="ihead"><span class="lsw big" style="background:${hexOf(col)}"></span><div><b>${esc(tr(k.name))}</b><span class="pill" style="background:#e5d550">${esc(tr("Light"))}</span></div></div>
+    <div class="q"><label>What kind of light?</label><div class="lkinds" id="lKind">${Object.entries(R.LIGHT_KINDS).map(([id, v]) => `<button data-v="${id}" class="${id === (l.kind || "lantern") ? "on" : ""}"><i style="background:${hexOf(v.c)}"></i>${esc(tr(v.name))}</button>`).join("")}</div><span class="hint">Picking a kind sets its colour, size and flicker. Change them below.</span></div>
+    <div class="q"><label>Colour</label><div class="lcols" id="lCol">${LIGHT_COLS.map(([n, c]) => `<button data-c="${c.join(",")}" title="${esc(tr(n))}" class="${c.join(",") === col.join(",") ? "on" : ""}" style="background:${hexOf(c)}"></button>`).join("")}<input type="color" id="lColAny" value="${hexOf(col)}" title="${esc(tr("Any colour"))}"></div></div>
+    <div class="q"><label for="lSize">Size <span class="hint">${size.toFixed(1)}×</span></label><input type="range" id="lSize" min="0.3" max="4" step="0.1" value="${size}"></div>
+    <div class="q"><label for="lBright">Brightness <span class="hint">${Math.round(en * 100)}%</span></label><input type="range" id="lBright" min="0.2" max="1.6" step="0.05" value="${en}"></div>
+    ${k.sw ? "" : `<div class="q"><label>Flicker</label>${seg("lFlick", [["0", "Still"], ["0.3", "Gentle"], ["0.75", "Flickery"], ["1", "Dancing"]], String([0, 0.3, 0.75, 1].reduce((b, v) => (Math.abs(v - fl) < Math.abs(b - fl) ? v : b), 0)))}</div>`}
+    <div class="q">${dark ? `<span class="hint">Lights glow brightest at dusk and night, so this scene shows them well.</span>` : `<span class="hint">Lights are faint in daylight and glow brightest at dusk and night.</span><div class="row"><button class="btn small" id="lNight">Make this scene night</button><button class="btn small" id="lDusk">Dusk</button></div>`}</div>
+    <hr><div class="row"><button class="btn" id="iCopy">Copy</button><button class="btn" id="iDel" style="color:#924159">Remove</button><button class="btn" id="iDone">Done</button></div>`;
+  const mut = (fn) => { snap(); fn(); lightInspector(l); redraw(); markDirty(); };
+  for (const b of $("lKind").children) b.onclick = () => mut(() => { l.kind = b.dataset.v; delete l.colour; delete l.size; delete l.energy; delete l.flicker; });
+  for (const b of $("lCol").querySelectorAll("button")) b.onclick = () => mut(() => { l.colour = b.dataset.c.split(",").map(Number); });
+  $("lColAny").onchange = (e) => mut(() => { const v = e.target.value; l.colour = [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16)); });
+  const slide = (id, key, fmt) => { const s = $(id); s.onpointerdown = () => snap(); s.oninput = () => { l[key] = +s.value; s.previousElementSibling.querySelector(".hint").textContent = fmt(+s.value); redraw(); markDirty(); }; };
+  slide("lSize", "size", (v) => v.toFixed(1) + "×"); slide("lBright", "energy", (v) => Math.round(v * 100) + "%");
+  bindSeg("lFlick", (v) => mut(() => { l.flicker = +v; }));
+  const setTime = (t) => { snap(); P.time = t; if ($("sTime")) $("sTime").value = t; P._tc = null; lightInspector(l); redraw(); markDirty(); };
+  if ($("lNight")) $("lNight").onclick = () => setTime("night"); if ($("lDusk")) $("lDusk").onclick = () => setTime("dusk");
+  $("iCopy").onclick = copySel; $("iDel").onclick = removeSel; $("iDone").onclick = () => select(null);
 }
 
 // ---------- goals as triggers: what reaching a goal does ----------
@@ -906,6 +962,7 @@ function makersInit() {
   $("hRoll").onclick = () => { MK.h = M.randomHouse(A, (Math.random() * 1e9) | 0, { flip: MK.h.flip }); renderH(); };
   /* one button: the piece goes in (a Threadling as a friend, a house as scenery) and is selected, so its role can be changed on the right */
   $("tAdd2").onclick = async () => { const id = await keepMade("threadling"); if (id) addAsset(id, "friend"); };
+  for (const [k, v] of Object.entries(R.LIGHT_KINDS)) { const b = document.createElement("button"); b.id = "lightAdd_" + k; b.innerHTML = `<i style="background:${hexOf(v.c)};color:${hexOf(v.c)}"></i>${esc(v.name)}`; b.onclick = () => addLight(k); $("lightAdd").appendChild(b); }
   $("hAdd2").onclick = async () => { const id = await keepMade("house"); if (id) addAsset(id, "scenery"); };
 }
 function renderT() {
