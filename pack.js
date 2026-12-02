@@ -96,12 +96,13 @@
           fine[i] = m;
         }
       }
-      const sprites = [];
+      const sprites = [], parts = P.autoDepth === false ? new Map() : R.attachedParts(P, A);
       for (const l of P.layers) {
         if (l.type !== "sprite" || l.hidden) continue; const a = A.get(l.asset); if (!a) continue;
         const ai = animOf(a), k = anims[ai].k, sc = (l.scale || 1) * k, role = ROLES.includes(l.role) ? l.role : "scenery";
         const s = { a: ai, x: Math.round(l.x), y: Math.round(l.y), flip: !!l.flip, sc: +sc.toFixed(3), role };
         if (role === "scenery" && l.z) s.z = l.z;
+        { const on = parts.get(l); if (on && on.y >= l.y) s.z = +((on.y - l.y) + 0.5 + (l.z || 0)).toFixed(2); } /* a house part stays on the front of its house */
         if (role === "enemy" || role === "friend" || role === "player") {
           if (a.act && A.acts) {
             s.acts = {}; for (const st of A.actsOf(a)) { const i = actAnim(a, st); if (i != null) s.acts[st] = i; }

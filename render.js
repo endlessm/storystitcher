@@ -122,19 +122,33 @@
   }
 
   // ---------- sprites ----------
-  // Draw order. Auto depth sorts by feet position; PatchWorkShop parts sit on the structure they overlap.
+  // Draw order. Auto depth sorts by feet position; house parts (doors, windows, chimneys, window boxes, ivy, from any art
+  // set) sit on the structure they overlap, just in front of it, wherever on the house they are placed. The game does the
+  // same (TBPack gives each part a depth offset from attachedParts), so a house built in the editor plays as it looks.
+  const PART = /(^|[\s_\-/])(door|doors|window|windows|windowbox|chimney|chimneys|ivy|planter|planters|shutter|shutters)([\s_\-.]|$)/i;
+  const isPart = (a) => !!a && !a.structure && !a.act && (a.part || (a.driveFolder && a.driveFolder[0] === "House parts") || PART.test([a.file, a.name, a.key].filter(Boolean).join(" ")));
+  function attachedParts(project, A) {
+    const L = project.layers.filter((l) => l.type === "sprite" && !l.hidden), out = new Map();
+    const structs = L.filter((l) => { const a = A.get(l.asset); return a && a.structure; });
+    if (!structs.length) return out;
+    for (const l of L) {
+      const a = A.get(l.asset); if (!isPart(a)) continue; const lsc = l.scale || 1, cy = l.y - a.ay * lsc + (a.h * lsc) / 2; /* the middle of the part */
+      let best = null;
+      for (const s of structs) {
+        const b = A.get(s.asset), sc = s.scale || 1, x0 = s.x - b.ax * sc, y0 = s.y - b.ay * sc;
+        if (l.x >= x0 && l.x <= x0 + b.w * sc && cy >= y0 - 8 && cy <= y0 + b.h * sc + 8) { if (!best || s.y > best.y) best = s; }
+      }
+      if (best) out.set(l, best);
+    }
+    return out;
+  }
   function ordered(project, A) {
     const L = project.layers.filter((l) => (l.type === "sprite") && !l.hidden);
     if (project.autoDepth === false) return L;
-    const structs = L.filter((l) => { const a = A.get(l.asset); return a && a.structure; });
-    const key = new Map();
+    const on = attachedParts(project, A), key = new Map();
     L.forEach((l, i) => {
-      const a = A.get(l.asset); let k = l.y;
-      if (a && a.part) {
-        let best = null;
-        for (const s of structs) { const b = A.get(s.asset), sc = s.scale || 1; const x0 = s.x - b.ax * sc, y0 = s.y - b.ay * sc; if (l.x >= x0 && l.x <= x0 + b.w * sc && l.y >= y0 - 8 && l.y <= y0 + b.h * sc + 8) { if (!best || s.y > best.y) best = s; } }
-        if (best) k = best.y + 0.01 + (project.layers.indexOf(l) * 1e-6);
-      }
+      const s = on.get(l); let k = l.y;
+      if (s) k = Math.max(l.y, s.y + 0.01 + (project.layers.indexOf(l) * 1e-6)); /* a part low on the wall is in front anyway */
       key.set(l, k + i * 1e-7 + (l.z || 0));
     });
     return L.slice().sort((a, b) => key.get(a) - key.get(b));
@@ -355,5 +369,5 @@
   }
   function hiddenTerrain(project) { const h = {}; for (const l of project.layers) if (l.type === "terrain" && l.hidden) h[l.key] = true; return h; }
 
-  global.TBRender = { drawTerrain, drawWorld, motionLoop, frameAt, phaseOf, hash01, Terrain, TERRAIN_LAYERS, terrainCanvas, ordered, drawSprite, spriteRect, effects, renderProject, hiddenTerrain, lightsOf, decode, encode };
+  global.TBRender = { drawTerrain, attachedParts, drawWorld, motionLoop, frameAt, phaseOf, hash01, Terrain, TERRAIN_LAYERS, terrainCanvas, ordered, drawSprite, spriteRect, effects, renderProject, hiddenTerrain, lightsOf, decode, encode };
 })(window);
