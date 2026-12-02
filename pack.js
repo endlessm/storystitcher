@@ -71,16 +71,9 @@
       // background: the ground only (every piece is drawn by the game, so they sort in front of and behind each other)
       const full = R.terrainCanvas(P, A, R.hiddenTerrain(P)), bg = document.createElement("canvas"); bg.width = W; bg.height = H;
       const bx = bg.getContext("2d"); bx.imageSmoothingEnabled = false; bx.drawImage(full, T.gx0 * CELL, T.gy0 * CELL);
-      // the grid of where you can walk: 0 open, 1 blocked (water, cliffs, fences), 2 the Void
-      const cols = Math.ceil(W / CELL), rows = Math.ceil(H / CELL); let cells = "", kind = ""; /* kind: w water, c cliff, f fence, for what ink bounces off */
-      for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
-        const water = T.get("water", x, y) && !T.get("bridge", x, y), cliff = T.get("cliff", x, y) >= 1, fence = T.get("fence", x, y), vd = T.get("void", x, y), wall = T.L.wood && T.get("wood", x, y) === 2;
-        cells += vd ? "2" : water || cliff || fence || wall ? "1" : "0";
-        kind += vd ? "." : water ? "w" : cliff ? "c" : fence ? "f" : wall ? "l" : ".";
-      }
-      // A cliff's stone face hangs one tile below its top, so that tile is blocked as well.
-      const face = (x, y) => !T.get("cliff", x, y) && T.get("cliff", x, y - 1) >= 1 && !T.get("void", x, y);
-      for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const i = y * cols + x; if (cells[i] === "0" && face(x, y)) { cells = cells.slice(0, i) + "1" + cells.slice(i + 1); kind = kind.slice(0, i) + "c" + kind.slice(i + 1); } }
+      // the grid of where you can walk: 0 open, 1 blocked (water, cliffs, fences, painted collision), 2 the Void
+      const cols = Math.ceil(W / CELL), rows = Math.ceil(H / CELL); let cells = "", kind = ""; /* kind: w water, c cliff, f fence, l Loom wall, x painted wall: what ink bounces off */
+      for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const k = cellKind(T, x, y); cells += k === "." ? "0" : k === "v" ? "2" : "1"; kind += k === "v" ? "." : k; }
       // A fence fills only part of its tile: each fence tile gets an 8 by 8 map of where its posts and rails are drawn.
       let fine = null;
       if (kind.includes("f")) {
@@ -199,5 +192,19 @@
       const out = await r.json(); if (!out || !out.ok) throw new Error((out && out.error) || "list"); return out.games || [];
     } finally { if (tm) clearTimeout(tm); }
   }
-  global.TBPack = { build, scenesOf, toHTML, fromHTML, send, list, thumbnail, defaultSolid, ROLES };
+  // What one tile is for walking: "." open, "v" the Void, or what blocks it: w water, c cliff (or the stone face hanging
+  // below one), f fence, l Loom wall, x a wall painted on the Collision layer. Collision paint wins: 1 always blocks,
+  // 2 is always walkable (a path through water, a gap in a fence), and the Void stays the Void unless painted walkable.
+  function cellKind(T, x, y) {
+    const b = T.L.block ? T.get("block", x, y) : 0;
+    if (b === 1) return "x"; if (b === 2) return ".";
+    if (T.get("void", x, y)) return "v";
+    if (T.get("water", x, y) && !T.get("bridge", x, y)) return "w";
+    if (T.get("cliff", x, y) >= 1) return "c";
+    if (T.get("fence", x, y)) return "f";
+    if (T.L.wood && T.get("wood", x, y) === 2) return "l";
+    if (T.get("cliff", x, y - 1) >= 1) return "c"; /* a cliff's stone face hangs one tile below its top */
+    return ".";
+  }
+  global.TBPack = { build, cellKind, scenesOf, toHTML, fromHTML, send, list, thumbnail, defaultSolid, ROLES };
 })(window);

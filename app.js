@@ -268,6 +268,16 @@ function draw() {
     ctx.fillStyle = "#63c9c9"; ctx.beginPath(); ctx.roundRect(bx, by, tw, 20 * d, 10 * d); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2 * d; ctx.stroke();
     ctx.fillStyle = "#161c2e"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(arrow, bx + tw / 2, by + 10.5 * d);
   }
+  // the Collision layer: shown while painting it, or with "Show where you can't walk" ticked
+  if (showColl || (tool === "paint" && paintKind.startsWith("c_"))) {
+    const T = P._T, cols = Math.ceil(P.worldW / CELL), rows = Math.ceil(P.worldH / CELL), s = CELL * z;
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      const k = window.TBPack.cellKind(T, x, y), b = T.get("block", x, y), px = x * s, py = y * s;
+      if (b === 1) { ctx.fillStyle = "rgba(214,60,80,.42)"; ctx.fillRect(px, py, s, s); ctx.strokeStyle = "rgba(146,30,50,.85)"; ctx.lineWidth = 2 * d; ctx.beginPath(); ctx.moveTo(px + 8 * d, py + 8 * d); ctx.lineTo(px + s - 8 * d, py + s - 8 * d); ctx.moveTo(px + s - 8 * d, py + 8 * d); ctx.lineTo(px + 8 * d, py + s - 8 * d); ctx.stroke(); ctx.strokeRect(px + 1 * d, py + 1 * d, s - 2 * d, s - 2 * d); }
+      else if (b === 2) { ctx.fillStyle = "rgba(67,181,102,.32)"; ctx.fillRect(px, py, s, s); ctx.strokeStyle = "rgba(30,120,60,.85)"; ctx.lineWidth = 2 * d; ctx.setLineDash([5 * d, 4 * d]); ctx.strokeRect(px + 2 * d, py + 2 * d, s - 4 * d, s - 4 * d); ctx.setLineDash([]); }
+      else if (k !== "." && k !== "v") { ctx.fillStyle = "rgba(214,60,80,.2)"; ctx.fillRect(px, py, s, s); }
+    }
+  }
   if (brushAt && tool === "paint") { const n = brush, h = Math.floor((n - 1) / 2); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2 * d; ctx.strokeRect((brushAt[0] - h) * CELL * z, (brushAt[1] - h) * CELL * z, n * CELL * z, n * CELL * z); }
   ctx.restore();
   const counts = {}; for (const l of P.layers) counts[roleOf(l)] = (counts[roleOf(l)] || 0) + 1;
@@ -342,18 +352,30 @@ $("toolLabels").onclick = () => setLabels(!showLabels); setLabels(showLabels);
 // ---------- painting the ground ----------
 const TERR = [["meadow", "Light grass", "#9bd36a"], ["land", "Grass", "#7bbf4e"], ["sand", "Sand path", "#e9cf8f"], ["dirt", "Dirt path", "#b98a5a"], ["water", "Water", "#3fb6b0"], ["bridge", "Bridge", "#a2683a"],
   ["cliff", "Raised ground", "#8c8f99"], ["rock", "Cliffs", "#6fa6a8"], ["fence", "Fence", "#d9c2a0"], ["wood", "Loom floor", "url(loom_floor.png) 0 0/66px 22px #8a6656"], ["woodwall", "Loom wall", "url(loom_walls.png) 0 0/44px 22px #c89b6a"], ["void", "The Void", "#161c2e"], ["erase", "Eraser", "#ffffff"]];
-for (const [k, n, c] of TERR) { const b = document.createElement("button"); b.innerHTML = `<i style="background:${c};image-rendering:pixelated"></i>${n}`; b.dataset.k = k; if (k === paintKind) b.className = "on"; b.onclick = () => { paintKind = k; [...$("terr").children].forEach((x) => x.classList.toggle("on", x === b)); setTool("paint"); }; $("terr").appendChild(b); }
+for (const [k, n, c] of TERR) { const b = document.createElement("button"); b.innerHTML = `<i style="background:${c};image-rendering:pixelated"></i>${n}`; b.dataset.k = k; if (k === paintKind) b.className = "on"; b.onclick = () => { paintKind = k; for (const x of document.querySelectorAll("#terr button, #coll button")) x.classList.toggle("on", x === b); setTool("paint"); redraw(); }; $("terr").appendChild(b); }
+// the Collision layer: walls nobody sees, and tiles anyone can walk on, painted over whatever ground is there
+const COLL = [["c_block", "Wall", "repeating-linear-gradient(45deg,#d63c50 0 4px,#f3c3ca 4px 8px)"], ["c_open", "Walkable", "repeating-linear-gradient(45deg,#43b566 0 4px,#cdeed6 4px 8px)"], ["c_clear", "No collision", "#ffffff"]];
+for (const [k, n, c] of COLL) { const b = document.createElement("button"); b.innerHTML = `<i style="background:${c}"></i>${n}`; b.dataset.k = k; b.id = "coll_" + k; b.onclick = () => { paintKind = k; for (const x of document.querySelectorAll("#terr button, #coll button")) x.classList.toggle("on", x === b); setTool("paint"); redraw(); }; $("coll").appendChild(b); }
+let showColl = false; try { showColl = localStorage.getItem("tb_coll") === "1"; } catch (e) { }
+$("showColl").checked = showColl; $("showColl").onchange = (e) => { showColl = e.target.checked; try { localStorage.setItem("tb_coll", showColl ? "1" : "0"); } catch (err) { } redraw(); };
 for (const b of $("brush").children) b.onclick = () => { brush = +b.dataset.v; [...$("brush").children].forEach((x) => x.classList.toggle("on", x === b)); };
 function paintAt(wx, wy, erase) {
   const cx = Math.floor(wx / CELL), cy = Math.floor(wy / CELL), n = brush, h = Math.floor((n - 1) / 2), T = P._T;
   const SURFACE = { water: { water: 1 }, land: {}, meadow: { meadow: 1 }, cliff: { cliff: 1 }, rock: { cliff: 2 }, sand: { path: 1 }, dirt: { path: 2 }, void: { void: 1 }, wood: { wood: 1 }, woodwall: { wood: 2 } };
   const ON_TOP = { bridge: { bridge: 1, fence: 0, void: 0 }, fence: { fence: 1, bridge: 0, void: 0 } };
+  /* the Collision layer has brushes of its own and never changes the ground; right-click with one clears collision */
+  if (paintKind.startsWith("c_")) {
+    const v = erase || paintKind === "c_clear" ? 0 : paintKind === "c_block" ? 1 : 2; let ch = false;
+    for (let y = cy - h; y < cy - h + n; y++) for (let x = cx - h; x < cx - h + n; x++) if (T.idx(x, y) >= 0 && T.get("block", x, y) !== v) { T.set("block", x, y, v); ch = true; }
+    if (ch) { painted = true; redraw(); } return;
+  }
   const kind = erase || paintKind === "erase" ? "land" : paintKind; let ch = false;
   for (let y = cy - h; y < cy - h + n; y++) for (let x = cx - h; x < cx - h + n; x++) {
     if (T.idx(x, y) < 0) continue; const want = SURFACE[kind], top = ON_TOP[kind];
     /* bridges go over water, and onto the first land tile beside it (up, down, left or right), so they can reach the bank */
     if (kind === "bridge" && !T.get("water", x, y) && (T.get("cliff", x, y) || ![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => T.idx(x + dx, y + dy) >= 0 && T.get("water", x + dx, y + dy)))) continue;
-    for (const k in T.L) { const v = top ? (k in top ? top[k] : T.get(k, x, y)) : (want[k] || 0); if (T.get(k, x, y) !== v) { T.set(k, x, y, v); ch = true; } }
+    for (const k in T.L) { if (k === "block" && kind !== "land") continue; /* ground paint leaves collision alone; the Eraser clears it */
+      const v = top ? (k in top ? top[k] : T.get(k, x, y)) : (want[k] || 0); if (T.get(k, x, y) !== v) { T.set(k, x, y, v); ch = true; } }
   }
   if (ch) { P._tc = null; painted = true; redraw(); }
 }

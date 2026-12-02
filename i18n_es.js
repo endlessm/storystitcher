@@ -447,3 +447,9 @@ TBi18n.add({ /* goals as triggers */
 });
 TBi18n.add({ "Reaching this goal ends the scene. Untick it to keep playing": "Llegar a esta meta termina la escena. Desmárcalo para seguir jugando", "Where finishing here takes the player": "Adónde va el jugador al terminar aquí",
   "Show words when the player gets here": "Muestra palabras cuando el jugador llega", "Pick pieces that wait hidden, then pop in": "Elige piezas que esperan escondidas y luego aparecen", "Pick pieces that vanish when the player gets here": "Elige piezas que desaparecen cuando el jugador llega" });
+TBi18n.add({ /* the Collision layer */
+  "Collision": "Colisión", "Wall": "Muro", "Walkable": "Se puede pasar", "No collision": "Sin colisión", "Show where you can't walk": "Mostrar por dónde no se puede pasar",
+  "Paint a <b>Wall</b> to block a tile without drawing anything: the edge of a pond, the side of a house, a secret passage closed off. Paint <b>Walkable</b> to let players through where the ground would block them, like shallow water or a gap in a fence. <b>No collision</b> (or right-click) takes collision paint away. Players never see this layer.": "Pinta un <b>Muro</b> para bloquear una casilla sin dibujar nada: la orilla de un estanque, el lado de una casa, un pasadizo secreto cerrado. Pinta <b>Se puede pasar</b> para dejar pasar a los jugadores donde el suelo los bloquearía, como agua poco profunda o un hueco en una cerca. <b>Sin colisión</b> (o clic derecho) borra la pintura de colisión. Los jugadores nunca ven esta capa.",
+  "Block this tile with an invisible wall": "Bloquea esta casilla con un muro invisible", "Let players walk here, even on water, cliffs or fences": "Deja pasar a los jugadores aquí, incluso sobre agua, acantilados o cercas",
+  "Take collision paint away": "Quita la pintura de colisión", "Tint every tile players can't walk on": "Colorea cada casilla por la que no se puede pasar",
+});

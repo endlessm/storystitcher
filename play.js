@@ -406,7 +406,7 @@
     }
     // What the ink bounces off, as its InkDrinker was set up: solid objects, water, cliffs and fences. It flies over the rest.
     // The edge of the world always sends it back.
-    const KIND = { w: "water", c: "cliff", f: "fence", l: "obj" }; /* a Loom wall is a solid thing */
+    const KIND = { w: "water", c: "cliff", f: "fence", l: "obj", x: "obj" }; /* a painted collision wall is a solid thing too */ /* a Loom wall is a solid thing */
     function inkWall(b, x, y) {
       const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL); if (cx < 0 || cy < 0 || cx >= G.cols || cy >= G.rows) return true;
       const off = b.off == null ? "obj,water,cliff,fence" : b.off;

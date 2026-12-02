@@ -84,6 +84,7 @@ html[lang=es] .tabs button{flex:auto;font-size:15px;padding:8px 2px} /* "Herrami
 .terr{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .terr button{display:flex;align-items:center;gap:8px;border:2px solid var(--line);background:#fff;border-radius:10px;padding:6px 8px;font-weight:800;font-size:13.5px;text-align:left;min-height:44px}
 .terr button i{width:22px;height:22px;border-radius:6px;flex:none;border:1px solid rgba(0,0,0,.15)}
+.collshow{display:flex;gap:8px;align-items:center;font-weight:700;font-size:13.5px;margin:6px 0 2px;cursor:pointer}.collshow input{width:17px;height:17px;accent-color:#4697ac}
 .terr button.on{border-color:var(--sw-blue);background:var(--sw-butter)}
 .seg{display:flex;gap:4px}.seg button{flex:1;border:2px solid var(--line);background:#fff;border-radius:9px;padding:5px;font-size:13px;font-weight:800;min-height:38px}.insp .seg button{border-color:color-mix(in srgb,var(--rc,var(--sw-blue)) 40%,#fff);background:color-mix(in srgb,var(--rc,var(--sw-blue)) 10%,#fff)}.insp .seg button:hover{background:color-mix(in srgb,var(--rc,var(--sw-blue)) 25%,#fff)}
 .seg button.on,.insp .seg button.on{background:var(--rc,var(--teal));border-color:var(--rc,var(--teal));color:var(--ink);box-shadow:0 3px 0 color-mix(in srgb,var(--rc,var(--teal)) 70%,#000)}
@@ -250,6 +251,10 @@ html[lang=es] .roles{grid-template-columns:repeat(3,1fr)} /* the Spanish role na
       <h3>Paint the ground</h3>
       <div class="terr" id="terr"></div>
       <div><label class="hint" style="font-weight:800;font-size:13.5px">Brush size</label><div class="seg" id="brush"><button data-v="1" class="on">Small</button><button data-v="2">Medium</button><button data-v="3">Large</button></div></div>
+      <h3>Collision</h3>
+      <div class="terr" id="coll"></div>
+      <label class="collshow"><input type="checkbox" id="showColl"> Show where you can't walk</label>
+      <div class="note">Paint a <b>Wall</b> to block a tile without drawing anything: the edge of a pond, the side of a house, a secret passage closed off. Paint <b>Walkable</b> to let players through where the ground would block them, like shallow water or a gap in a fence. <b>No collision</b> (or right-click) takes collision paint away. Players never see this layer.</div>
       <div class="note"><b>Water, cliffs, fences and Loom walls</b> block the way. <b>The Void</b> sends the player back to the start. Bridges let you cross water, and can start on the tile beside it.</div>
       <h3>Mood</h3>
       <div class="f" style="margin:0"><label for="sTime">Time</label><select id="sTime"></select><label for="sWeather">Weather</label><select id="sWeather"></select><label for="sRegion">Land</label><select id="sRegion"></select></div>
@@ -331,8 +336,8 @@ html[lang=es] .roles{grid-template-columns:repeat(3,1fr)} /* the Spanish role na
   <div class="row"><button class="btn primary" id="hClose">Got it</button></div>
 </div></div>
 <div class="toast" id="toast"></div>
-<script src="config.js?v=20261202c"></script>
-<script src="i18n.js?v=20261202c"></script><script src="i18n_es.js?v=20261202c"></script>
-<script src="gen.js?v=20261202c"></script><script src="render.js?v=20261202c"></script><script src="export.js?v=20261202c"></script><script src="assets.js?v=20261202c"></script><script src="library.js?v=20261202c"></script><script src="makers.js?v=20261202c"></script><script src="play.js?v=20261202c"></script><script src="pack.js?v=20261202c"></script><script src="app.js?v=20261202c"></script><script src="tips.js?v=20261202c"></script>
+<script src="config.js?v=20261202d"></script>
+<script src="i18n.js?v=20261202d"></script><script src="i18n_es.js?v=20261202d"></script>
+<script src="gen.js?v=20261202d"></script><script src="render.js?v=20261202d"></script><script src="export.js?v=20261202d"></script><script src="assets.js?v=20261202d"></script><script src="library.js?v=20261202d"></script><script src="makers.js?v=20261202d"></script><script src="play.js?v=20261202d"></script><script src="pack.js?v=20261202d"></script><script src="app.js?v=20261202d"></script><script src="tips.js?v=20261202d"></script>
 </body>
 </html>

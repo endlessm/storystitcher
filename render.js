@@ -17,7 +17,7 @@
     constructor(t) {
       this.gx0 = t.gx0; this.gy0 = t.gy0; this.gw = t.gw; this.gh = t.gh; this.base = t.base || "grass";
       const n = this.gw * this.gh; this.L = {};
-      for (const k of ["water", "meadow", "cliff", "path", "void", "bridge", "fence", "land", "wood"]) this.L[k] = decode(t[k], n); /* wood: 1 the Loom's plank floor, 2 a Loom wall */
+      for (const k of ["water", "meadow", "cliff", "path", "void", "bridge", "fence", "land", "wood", "block"]) this.L[k] = decode(t[k], n); /* wood: 1 the Loom's plank floor, 2 a Loom wall; block: the Collision layer, 1 a wall, 2 walkable, never drawn in the game */
     }
     static empty(D, base = "grass") { return new Terrain({ gx0: D.gx0, gy0: D.gy0, gw: D.gw, gh: D.gh, base }); }
     idx(x, y) { return (x < this.gx0 || y < this.gy0 || x >= this.gx0 + this.gw || y >= this.gy0 + this.gh) ? -1 : (y - this.gy0) * this.gw + (x - this.gx0); }
