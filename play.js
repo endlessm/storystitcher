@@ -51,7 +51,7 @@
     const solidOf = (s) => { const fw = s.foot ? s.foot[0] : 40, fh = s.foot ? s.foot[1] : 24; return { s, x0: s.x - fw / 2, y0: s.y - fh, x1: s.x + fw / 2, y1: s.y + 2 }; };
     const solidsOf = (sprites) => sprites.filter((s) => s.role === "scenery" && s.solid && !s.away).map(solidOf);
     let solids = [];
-    const blockedAt = (x, y) => cellAt(x, y) === 1 || solids.some((b) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1);
+    const blockedAt = (x, y) => { const c = cellAt(x, y); return c === 1 || (c === 2 && G.vw === 0) || solids.some((b) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1); }; /* the Void blocks like water, unless the scene says it unweaves (vw 1; games made before have none and unweave) */
     const FOOT = 14;
     const blocked = (x, y) => blockedAt(x - FOOT, y) || blockedAt(x + FOOT, y) || blockedAt(x, y - 6) || blockedAt(x, y + 2) || blockedAt(x - FOOT, y - 6) || blockedAt(x + FOOT, y - 6);
     // ---------- the cast ----------
@@ -238,7 +238,7 @@
           if (player.repT >= 0.3 && player.repT <= 0.6) repelInk();
           if (player.repT > 0.6 && !keys.act) player.repT = null;
         }
-        if (cellAt(player.x, player.y) === 2) return caught(T("The Void pulled you back to the start!", "¡El Void te devolvió al inicio!"));
+        if (G.vw !== 0 && cellAt(player.x, player.y) === 2) return caught(T("The Void pulled you back to the start!", "¡El Void te devolvió al inicio!"));
       }
       animateIdle(dt);
       // enemies

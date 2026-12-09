@@ -136,7 +136,7 @@
       const then = !P.then || P.then === "auto" ? null : P.then === "win" ? -1 : ix(P.then);
       return { id: ids[si], name: P.sceneName || "Scene " + (si + 1), story: P.story || "", win: P.win || null, then, exits: Object.keys(ex).length ? ex : undefined, trans: P.trans || "auto",
         W, H, tint: ((G.TIMES[P.time] || G.TIMES.midday).tint || [255, 255, 255]).slice(), lights, weather: P.weather || "clear", seed: P.seed || 1, sat: P.saturation == null ? 1.2 : P.saturation,
-        grid: { cols, rows, cells, kind, fine }, sprites, bg: opts.dataURLs ? bg.toDataURL("image/png") : bg };
+        grid: { cols, rows, cells, kind, fine, vw: P.voidUnweave ? 1 : 0 }, sprites, bg: opts.dataURLs ? bg.toDataURL("image/png") : bg };
     });
     const blow = A.blow ? pic({ img: A.blow, x: 0, y: 0, w: 300, h: 300, ox: 150, oy: 150 }) : undefined; /* the repel's air stream */
     const seeing = list.some((q) => q.layers.some((l) => l.role === "enemy" && l.sight)); /* the guard's cone of sight and its "!" */

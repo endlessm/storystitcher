@@ -34,7 +34,7 @@ TBi18n.add({
   "<b>Tip:</b> make your own character in the Tools tab.": "<b>Consejo:</b> crea tu propio personaje en la pestaña Herramientas.",
   "<b>Tip:</b> paint water or cliffs to make the player go the long way round.": "<b>Consejo:</b> pinta agua o acantilados para que el jugador tenga que dar la vuelta larga.",
   "<b>Tip:</b> swap seats with your partner every 10 minutes.": "<b>Consejo:</b> cambia de lugar con tu compañero o compañera cada 10 minutos.",
-  "<b>Tip:</b> the Void sends the player back to the start. Use it carefully!": "<b>Consejo:</b> el Void manda al jugador de vuelta al inicio. ¡Úsalo con cuidado!",
+  "<b>Tip:</b> the Void blocks the way, or can unweave the player (Tiles tab). Use it carefully!": "<b>Consejo:</b> el Void bloquea el paso, o puede desenhebrar al jugador (pestaña Casillas). ¡Úsalo con cuidado!",
   "<b>Tip:</b> try Dusk or Night in the Tiles tab, with fireflies.": "<b>Consejo:</b> prueba el Atardecer o la Noche en la pestaña Casillas, con luciérnagas.",
 
   // ---------- roles and the library ----------
@@ -144,7 +144,9 @@ TBi18n.add({
   "Paint the ground": "Pinta el suelo", "Light grass": "Pasto claro", "Grass": "Pasto", "Sand path": "Camino de arena", "Dirt path": "Camino de tierra", "Bridge": "Puente",
   "Raised ground": "Terreno elevado", "Fence": "Cerca", "Loom floor": "Suelo del Telar", "Loom wall": "Pared del Telar", "The Void": "El Void", "Eraser": "Borrador",
   "Brush size": "Tamaño del pincel", "Small": "Pequeño", "Medium": "Mediano", "Big": "Grande",
-  "<b>Water, cliffs, fences and Loom walls</b> block the way. <b>The Void</b> sends the player back to the start. Bridges let you cross water, and can start on the tile beside it.": "<b>El agua, los acantilados, las cercas y las paredes del Telar</b> bloquean el paso. <b>El Void</b> manda al jugador de vuelta al inicio. Los puentes cruzan el agua y pueden empezar en la casilla de al lado.",
+  "<b>Water, cliffs, fences and Loom walls</b> block the way. Bridges let you cross water, and can start on the tile beside it.": "<b>El agua, los acantilados, las cercas y las paredes del Telar</b> bloquean el paso. Los puentes cruzan el agua y pueden empezar en la casilla de al lado.",
+  "The Void in this scene": "El Void en esta escena", "Blocks the way": "Bloquea el paso", "Unweaves the player": "Desenhebra al jugador",
+  "Blocks the way: like water, players can't step onto it. Unweaves the player: they can walk in, and it sends them back to the start.": "Bloquea el paso: como el agua, no se puede pisar. Desenhebra al jugador: se puede entrar, y lo manda de vuelta al inicio.",
   "Mood": "Ambiente", "Time": "Hora", "Weather": "Clima", "Land": "Región",
   "Dawn": "Amanecer", "Morning": "Mañana", "Midday": "Mediodía", "Afternoon": "Tarde", "Golden hour": "Hora dorada", "Dusk": "Atardecer", "Night": "Noche",
   "Clear": "Despejado", "Cloudy": "Nublado", "Fog": "Niebla", "Rain": "Lluvia", "Snow": "Nieve", "Fireflies": "Luciérnagas", "Petals": "Pétalos",
@@ -370,7 +372,7 @@ TBi18n.add({ /* tooltips */
   "Paint raised ground": "Pinta terreno elevado", "Paint cliffs: they block the way": "Pinta acantilados: cortan el paso",
   "Paint a fence: it blocks the way": "Pinta una cerca: corta el paso", "Paint the Loom's wooden floor": "Pinta el suelo de madera del Telar",
   "Paint the Loom's wall: it blocks the way": "Pinta la pared del Telar: corta el paso",
-  "Paint the Void: it sends the player back to the start": "Pinta el Void: manda al jugador al inicio",
+  "Paint the Void": "Pinta el Void", "The Void blocks the way, like water": "El Void bloquea el paso, como el agua", "The Void sends the player back to the start": "El Void manda al jugador de vuelta al inicio",
   "Rub out back to grass (or right-click)": "Borra y deja hierba (o clic derecho)",
   "Paint one tile at a time": "Pinta casilla a casilla", "Paint with a medium brush": "Pinta con un pincel mediano", "Paint with a large brush": "Pinta con un pincel grande",
   "The time of day in this scene": "La hora del día en esta escena", "The weather in this scene": "El tiempo en esta escena",

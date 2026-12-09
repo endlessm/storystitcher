@@ -282,7 +282,7 @@ function draw() {
       const k = window.TBPack.cellKind(T, x, y), b = T.get("block", x, y), px = x * s, py = y * s;
       if (b === 1) { ctx.fillStyle = "rgba(214,60,80,.42)"; ctx.fillRect(px, py, s, s); ctx.strokeStyle = "rgba(146,30,50,.85)"; ctx.lineWidth = 2 * d; ctx.beginPath(); ctx.moveTo(px + 8 * d, py + 8 * d); ctx.lineTo(px + s - 8 * d, py + s - 8 * d); ctx.moveTo(px + s - 8 * d, py + 8 * d); ctx.lineTo(px + 8 * d, py + s - 8 * d); ctx.stroke(); ctx.strokeRect(px + 1 * d, py + 1 * d, s - 2 * d, s - 2 * d); }
       else if (b === 2) { ctx.fillStyle = "rgba(67,181,102,.32)"; ctx.fillRect(px, py, s, s); ctx.strokeStyle = "rgba(30,120,60,.85)"; ctx.lineWidth = 2 * d; ctx.setLineDash([5 * d, 4 * d]); ctx.strokeRect(px + 2 * d, py + 2 * d, s - 4 * d, s - 4 * d); ctx.setLineDash([]); }
-      else if (k !== "." && k !== "v") { ctx.fillStyle = "rgba(214,60,80,.2)"; ctx.fillRect(px, py, s, s); }
+      else if (k !== "." && (k !== "v" || !P.voidUnweave)) { ctx.fillStyle = "rgba(214,60,80,.2)"; ctx.fillRect(px, py, s, s); }
     }
   }
   if (brushAt && tool === "paint") { const n = brush, h = Math.floor((n - 1) / 2); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2 * d; ctx.strokeRect((brushAt[0] - h) * CELL * z, (brushAt[1] - h) * CELL * z, n * CELL * z, n * CELL * z); }
@@ -372,6 +372,8 @@ const COLL = [["c_block", "Wall", "repeating-linear-gradient(45deg,#d63c50 0 4px
 for (const [k, n, c] of COLL) { const b = document.createElement("button"); b.innerHTML = `<i style="background:${c}"></i>${n}`; b.dataset.k = k; b.id = "coll_" + k; b.onclick = () => { paintKind = k; for (const x of document.querySelectorAll("#terr button, #coll button")) x.classList.toggle("on", x === b); setTool("paint"); redraw(); }; $("coll").appendChild(b); }
 let showColl = false; try { showColl = localStorage.getItem("tb_coll") === "1"; } catch (e) { }
 $("showColl").checked = showColl; $("showColl").onchange = (e) => { showColl = e.target.checked; try { localStorage.setItem("tb_coll", showColl ? "1" : "0"); } catch (err) { } redraw(); };
+function syncVoid() { if (P) [...$("voidMode").children].forEach((x) => x.classList.toggle("on", (x.dataset.v === "1") === !!P.voidUnweave)); }
+for (const b of $("voidMode").children) b.onclick = () => { if ((b.dataset.v === "1") === !!P.voidUnweave) return; snap(); if (b.dataset.v === "1") P.voidUnweave = true; else delete P.voidUnweave; syncVoid(); redraw(); };
 for (const b of $("brush").children) b.onclick = () => { brush = +b.dataset.v; [...$("brush").children].forEach((x) => x.classList.toggle("on", x === b)); };
 function paintAt(wx, wy, erase) {
   const cx = Math.floor(wx / CELL), cy = Math.floor(wy / CELL), n = brush, h = Math.floor((n - 1) / 2), T = P._T;
@@ -776,7 +778,7 @@ function previewInk(x, a, l, t, ox, oy, sc, flip, W) {
 }
 
 // ---------- header, names and mood ----------
-function syncHeader() { $("teamName").textContent = P.team || "?"; $("gameName").textContent = P.title || tr("Untitled game"); $("sTime").value = P.time; $("sWeather").value = P.weather; if ($("sRegion").options.length) $("sRegion").value = P.region || "standard"; }
+function syncHeader() { $("teamName").textContent = P.team || "?"; $("gameName").textContent = P.title || tr("Untitled game"); $("sTime").value = P.time; $("sWeather").value = P.weather; if ($("sRegion").options.length) $("sRegion").value = P.region || "standard"; syncVoid(); }
 const TIMES = [["dawn", "Dawn"], ["morning", "Morning"], ["midday", "Midday"], ["afternoon", "Afternoon"], ["golden", "Golden hour"], ["dusk", "Dusk"], ["night", "Night"]];
 const WEATHER = [["clear", "Clear"], ["cloudy", "Cloudy"], ["fog", "Fog"], ["rain", "Rain"], ["snow", "Snow"], ["fireflies", "Fireflies"], ["petals", "Petals"]];
 for (const [k, n] of TIMES) $("sTime").add(new Option(n, k)); for (const [k, n] of WEATHER) $("sWeather").add(new Option(n, k));
@@ -801,7 +803,7 @@ $("lOpen").onclick = () => drawer("l", !document.body.classList.contains("lOpen"
 $("rOpen").onclick = () => drawer("r", !document.body.classList.contains("rOpen")); $("rClose").onclick = () => drawer("r", false);
 // ---------- tips ----------
 const TIPS = ["<b>Tip:</b> press <b>Play</b> often. Try it, change it, try it again.", "<b>Tip:</b> give a friend something to say. It's a great place to tell your story.", "<b>Tip:</b> a patrolling enemy walks there and back. Make players time their run.",
-  "<b>Tip:</b> paint water or cliffs to make the player go the long way round.", "<b>Tip:</b> the Void sends the player back to the start. Use it carefully!", "<b>Tip:</b> try Dusk or Night in the Tiles tab, with fireflies.", "<b>Tip:</b> click anything in your world to change what it is.",
+  "<b>Tip:</b> paint water or cliffs to make the player go the long way round.", "<b>Tip:</b> the Void blocks the way, or can unweave the player (Tiles tab). Use it carefully!", "<b>Tip:</b> try Dusk or Night in the Tiles tab, with fireflies.", "<b>Tip:</b> click anything in your world to change what it is.",
   "<b>Tip:</b> make your own character in the Tools tab.", "<b>Tip:</b> swap seats with your partner every 10 minutes."];
 let tipI = 0; function nextTip() { $("tip").innerHTML = TIPS[tipI++ % TIPS.length]; } nextTip(); setInterval(nextTip, 14000);
 
