@@ -510,3 +510,4 @@ TBi18n.add({ /* friends: conversations and what happens after */
   "They only help once everything in the scene is collected": "Solo ayuda cuando se ha recogido todo en la escena", "What they say while the player is still collecting": "Lo que dice mientras el jugador sigue recogiendo",
   "Walks a route you set, there and back": "Recorre la ruta que marques, de ida y vuelta",
 });
+TBi18n.add({ "Drag your enemy into place. On the right, choose how it moves: stand guard, wander, patrol a route or chase.": "Arrastra a tu enemigo a su sitio. A la derecha, elige cómo se mueve: hacer guardia, pasear, patrullar una ruta o perseguir." });

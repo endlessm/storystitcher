@@ -425,16 +425,16 @@ function addAsset(id, role, x, y) {
   if (role === "player") { const p = P.layers.find((l) => roleOf(l) === "player"); if (p) { p.asset = id; sel = p.id; if (narrowL()) drawer("l", false); refresh(); toast("Your player has a new look."); return; } }
   if (x == null) [x, y] = dropPoint();
   const l = { id: uidOf(), type: "sprite", asset: id, x: Math.round(x), y: Math.round(y + a.ay * (a.k || 1) * 0.4), flip: false, scale: 1, opacity: 1, role };
-  if (role === "enemy") { l.beh = "patrol"; l.speed = "normal"; l.range = 3; l.reach = 1; }
+  if (role === "enemy") { l.beh = "guard"; l.speed = "normal"; l.range = 3; l.reach = 1; } /* placed standing guard: a route is a choice in the inspector */
   if (role === "friend") { l.say = ""; l.beh = "stand"; }
   if (role === "player") l.speed = "normal";
   P.layers.push(l); sel = l.id; if (narrowL()) drawer("l", false); if (narrowR()) drawer("r", true); refresh();
   if (role === "friend") setTimeout(() => { const t = $("iSay"); if (t) t.focus(); }, 60);
-  if (role === "enemy") { setRouteMode(true); toast("Click the map to show where your enemy walks. Press Done when you're finished.", 4200); }
+  if (role === "enemy") toast("Drag your enemy into place. On the right, choose how it moves: stand guard, wander, patrol a route or chase.", 4200);
 }
 function setRole(l, role) {
   snap(); if (role === "player") for (const o of P.layers) if (o !== l && roleOf(o) === "player") { o.role = "scenery"; toast("Only one player: the old one is scenery now."); }
-  l.role = role; if (role === "enemy" && !l.beh) { l.beh = "patrol"; l.speed = "normal"; l.range = 3; } if (role === "friend" && l.say == null) { l.say = ""; l.beh = "stand"; } refresh();
+  l.role = role; if (role === "enemy" && !l.beh) { l.beh = "guard"; l.speed = "normal"; l.range = 3; } if (role === "friend" && l.say == null) { l.say = ""; l.beh = "stand"; } refresh();
 }
 // ---------- lights: campfires, torches, lanterns, candles, magic, moonlight and fireflies ----------
 // A scene's lights are P.lights (each scene has its own). They are picked and dragged by the round handle in the middle.
