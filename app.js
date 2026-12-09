@@ -535,6 +535,10 @@ function renderLibrary() {
   for (let i = 0; i < libPath.length; i++) { const s = document.createElement("i"); s.textContent = "›"; crumbs.append(s); crumb(String(libPath[i]).replace(/^kit:/, ""), libPath.slice(0, i + 1)); }
   if (libPath[0] === PICKS) { for (const it of [...made, ...picks]) g.appendChild(assetTile(it, addRole)); return; }
   if (String(libPath[0]).startsWith("kit:")) { const kit = KITS.find((k) => "kit:" + k.name === libPath[0]); if (kit) { const n = document.createElement("div"); n.className = "libnote kitnote"; n.textContent = tr(kit.note); g.appendChild(n); for (const p of kit.pieces) { const t = kitTile(p); if (t) g.appendChild(t); } } return; }
+  if (!libPath.length && addRole === "powerup") { /* power-ups come in kits, named for what they give: only the kits show */
+    for (const kit of KITS) { if (!kit.pieces.some((p) => p.role === "powerup")) continue; const items = kitItems(kit); if (!items.length) continue; const t = folderTile(kit.name, items, () => { libPath = ["kit:" + kit.name]; renderLibrary(); }); t.classList.add("big", "kit"); g.appendChild(t); }
+    return;
+  }
   if (!libPath.length) {
     const pk = folderTile(PICKS, [...made, ...picks], () => { libPath = [PICKS]; renderLibrary(); }); pk.classList.add("big", "picks"); g.appendChild(pk);
     for (const kit of KITS) { const items = kitItems(kit); if (!items.length) continue; const t = folderTile(kit.name, items, () => { libPath = ["kit:" + kit.name]; renderLibrary(); }); t.classList.add("big", "kit"); g.appendChild(t); }
