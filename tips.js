@@ -81,6 +81,7 @@
     ["#coll_c_open", "Let players walk here, even on water, cliffs or fences"],
     ["#coll_c_clear", "Take collision paint away"],
     ["#showColl", "Tint every tile players can't walk on"],
+    ["#iOpenKit", "Open the Grappling Hook kit in the Assets tab"],
     [".iAbil[data-k=repel]", "The player can repel from the start (Space)"],
     [".iAbil[data-k=grapple]", "The player has the grappling hook from the start (X)"],
     [".iAbil[data-k=longer]", "The grappling hook reaches twice as far"],

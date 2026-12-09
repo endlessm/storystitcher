@@ -534,3 +534,13 @@ TBi18n.add({ /* abilities, the grappling hook and power-ups */
   "<b>Tip:</b> give the player the grappling hook, then put Pins across a river. Needles let the thread turn corners.": "<b>Consejo:</b> dale el gancho al jugador y pon Alfileres al otro lado de un río. Las Agujas dejan que el hilo doble esquinas.",
   "<b>Tip:</b> hide a Power-up somewhere tricky. Players can't use the grappling hook until they find it!": "<b>Consejo:</b> esconde un Potenciador en un sitio difícil. ¡Los jugadores no pueden usar el gancho hasta encontrarlo!",
 });
+TBi18n.add({ /* the Grappling Hook kit */
+  "Grappling Hook kit": "Kit del Gancho", "Grappling Hook Kit": "Kit del Gancho",
+  "Everything for the grappling hook. The Power-up Thread gives it to the player, Pins pull the player across water and the Void, and Needles let the thread through so it can turn corners.": "Todo para el gancho. El Potenciador de Hilo se lo da al jugador, los Alfileres lo llevan volando sobre el agua y el Void, y las Agujas dejan pasar el hilo para doblar esquinas.",
+  "Power-up Thread": "Potenciador de Hilo", "Pin": "Alfiler", "Needle": "Aguja",
+  "Gives the grappling hook": "Da el gancho", "Pulls the player to it": "Atrae al jugador", "The thread goes through it": "El hilo pasa por aquí",
+  "(click to add, or drag onto your world)": "(haz clic para añadir, o arrástralo a tu mundo)",
+  "Open the Grappling Hook kit": "Abrir el Kit del Gancho", "Pins and Needles for the hook to catch, and a Power-up Thread.": "Alfileres y Agujas para que el gancho se enganche, y un Potenciador de Hilo.",
+  "Your player has the grappling hook! Add Pins and Needles from the Grappling Hook kit so there's something to throw it at.": "¡Tu jugador tiene el gancho! Añade Alfileres y Agujas del Kit del Gancho para que tenga dónde engancharse.",
+  "Open the Grappling Hook kit in the Assets tab": "Abre el Kit del Gancho en la pestaña Recursos",
+});

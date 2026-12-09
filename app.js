@@ -370,7 +370,9 @@ cv.addEventListener("pointerup", () => { if (drag && drag.mode === "paint" && !p
 cv.addEventListener("pointerleave", () => { brushAt = null; redraw(); });
 cv.addEventListener("contextmenu", (e) => e.preventDefault());
 cv.addEventListener("dragover", (e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
-cv.addEventListener("drop", (e) => { e.preventDefault(); const id = e.dataTransfer.getData("text/x-asset"); if (!id) return; const r = cv.getBoundingClientRect(), [wx, wy] = toWorld(e.clientX - r.left, e.clientY - r.top); addAsset(id, addRole, wx, wy); });
+cv.addEventListener("drop", (e) => { e.preventDefault(); const id = e.dataTransfer.getData("text/x-asset"); if (!id) return; const r = cv.getBoundingClientRect(), [wx, wy] = toWorld(e.clientX - r.left, e.clientY - r.top);
+  const kp = e.dataTransfer.getData("text/x-kit"); if (kp) { try { const p = JSON.parse(kp); addKitPiece(p, wx, wy); return; } catch (err) { } }
+  addAsset(id, addRole, wx, wy); });
 
 function setTool(t) { tool = t; $("toolMove").classList.toggle("primary", t === "move"); cv.style.cursor = t === "paint" ? "crosshair" : "default"; if (t === "paint" && routeMode) setRouteMode(false); redraw(); }
 $("toolFlip").onclick = () => flipSel();
@@ -486,6 +488,21 @@ function folderTile(name, items, onclick) {
   const pv = document.createElement("div"); pv.className = "fprev"; for (const it of spread(items, 4)) pv.append(thumb(it, 30)); d.append(pv);
   const sp = document.createElement("span"), b = document.createElement("b"); b.textContent = titleCase(name); const s = document.createElement("small"); s.textContent = items.length + (items.length === 1 ? " piece" : " pieces"); sp.append(b, s); d.append(sp); d.onclick = onclick; return d;
 }
+// ---------- kits: pieces that work together, each going in with its own role and settings ----------
+// The Grappling Hook kit: Threadbare's Power-up Thread (gives the hook), a Needle (the thread goes through it) and a Pin
+// (the player is pulled to it). It sits at the top of the Assets tab for every role.
+const KITS = [{ name: "Grappling Hook kit", note: "Everything for the grappling hook. The Power-up Thread gives it to the player, Pins pull the player across water and the Void, and Needles let the thread through so it can turn corners.",
+  pieces: [{ k: "v_d2f421b72e", role: "powerup", set: { give: "grapple" }, label: "Power-up Thread", what: "Gives the grappling hook" }, { k: "v_c3388776f8", role: "scenery", set: { hook: 1 }, label: "Pin", what: "Pulls the player to it" }, { k: "needle", role: "scenery", set: { hook: 2 }, label: "Needle", what: "The thread goes through it" }] }];
+const kitItems = (kit) => kit.pieces.map((p) => A.get("game:" + p.k)).filter(Boolean);
+function addKitPiece(p, x, y) { const id = "game:" + p.k; if (!A.get(id)) return; addAsset(id, p.role, x, y); const l = selected(); if (l && l.asset === id) { Object.assign(l, JSON.parse(JSON.stringify(p.set || {}))); refresh(); } }
+function kitTile(p) {
+  const it = A.get("game:" + p.k); if (!it) return null; const d = assetTile(it, p.role); d.classList.add("kitpiece");
+  d.querySelector("span").innerHTML = `${esc(tr(p.label))}<small style="--c:${ROLE[p.role].col}">${esc(tr(p.what))}</small>`; d.title = tr(p.what) + " " + tr("(click to add, or drag onto your world)");
+  d.onclick = () => addKitPiece(p); d.ondragstart = (e) => { e.dataTransfer.setData("text/x-asset", it.id); e.dataTransfer.setData("text/x-kit", JSON.stringify(p)); e.dataTransfer.effectAllowed = "copy"; };
+  return d;
+}
+// Opens a kit in the Assets tab (the player's settings send people here when they tick the grappling hook).
+function openKit(name) { if (addRole === "enemy") { addRole = "scenery"; renderRoles(); } showTab("add"); if (narrowL()) drawer("l", true); libQ = ""; if ($("q")) $("q").value = ""; libPath = ["kit:" + name]; renderLibrary(); const g = $("libgrid"); if (g) { g.classList.remove("flash"); void g.offsetWidth; g.classList.add("flash"); } }
 function renderRoles() {
   const box = $("roles"); box.innerHTML = "";
   for (const k of ROLE_ORDER) { const b = document.createElement("button"); b.className = "role" + (k === addRole ? " on" : ""); b.dataset.v = k; b.innerHTML = `<i style="background:${ROLE[k].col}">${k === "item" ? "★" : k === "door" ? "◎" : k === "powerup" ? "✦" : tr(ROLE[k].name)[0]}</i>${ROLE[k].name}`; b.onclick = () => { addRole = k; libPath = []; renderRoles(); renderLibrary(); }; box.appendChild(b); }
@@ -515,10 +532,12 @@ function renderLibrary() {
   const PICKS = "Good picks", picks = QUICK[addRole].map((k) => A.get("game:" + k)).filter(Boolean);
   const made = addRole === "player" || addRole === "friend" ? [...A.items.values()].filter((i) => i.src === "made" && i.madeKind !== "house") : addRole === "goal" ? [...A.items.values()].filter((i) => i.src === "made" && i.madeKind === "house") : [];
   crumb("All the art", []);
-  for (let i = 0; i < libPath.length; i++) { const s = document.createElement("i"); s.textContent = "›"; crumbs.append(s); crumb(libPath[i], libPath.slice(0, i + 1)); }
+  for (let i = 0; i < libPath.length; i++) { const s = document.createElement("i"); s.textContent = "›"; crumbs.append(s); crumb(String(libPath[i]).replace(/^kit:/, ""), libPath.slice(0, i + 1)); }
   if (libPath[0] === PICKS) { for (const it of [...made, ...picks]) g.appendChild(assetTile(it, addRole)); return; }
+  if (String(libPath[0]).startsWith("kit:")) { const kit = KITS.find((k) => "kit:" + k.name === libPath[0]); if (kit) { const n = document.createElement("div"); n.className = "libnote kitnote"; n.textContent = tr(kit.note); g.appendChild(n); for (const p of kit.pieces) { const t = kitTile(p); if (t) g.appendChild(t); } } return; }
   if (!libPath.length) {
     const pk = folderTile(PICKS, [...made, ...picks], () => { libPath = [PICKS]; renderLibrary(); }); pk.classList.add("big", "picks"); g.appendChild(pk);
+    for (const kit of KITS) { const items = kitItems(kit); if (!items.length) continue; const t = folderTile(kit.name, items, () => { libPath = ["kit:" + kit.name]; renderLibrary(); }); t.classList.add("big", "kit"); g.appendChild(t); }
     for (const f of tops.sort((a, b) => (window.TBLibrary.ORDER.indexOf(a) + 99) % 99 - (window.TBLibrary.ORDER.indexOf(b) + 99) % 99)) { const items = Object.values(tree[f]).flat(); if (items.length) g.appendChild(folderTile(f, items, () => { libPath = [f]; renderLibrary(); })); }
     return;
   }
@@ -737,11 +756,16 @@ const abilitiesOf = () => (Array.isArray(P.abilities) ? P.abilities : ["repel"])
 function abilitiesHTML() {
   const have = abilitiesOf();
   return `<div class="q gtrig"><label>What can the player do?</label>${ABILITIES.map(([k, n, h]) => `<label class="gopt"><input type="checkbox" class="iAbil" data-k="${k}" ${have.includes(k) ? "checked" : ""}> ${esc(tr(n))}</label><span class="hint" style="margin-left:26px">${esc(tr(h))}</span>`).join("")}
+    ${have.includes("grapple") ? `<button class="btn small kitgo" id="iOpenKit">${esc(tr("Open the Grappling Hook kit"))}</button><span class="hint">${esc(tr("Pins and Needles for the hook to catch, and a Power-up Thread."))}</span>` : ""}
     <span class="hint">Nothing is a given. Tick abilities here for the whole game, or let players find them as Power-ups.</span></div>`;
 }
 function bindAbilities() {
-  for (const c of document.querySelectorAll(".iAbil")) c.onchange = () => { snap(); const set = new Set(abilitiesOf()); if (c.checked) set.add(c.dataset.k); else set.delete(c.dataset.k); if (c.dataset.k === "longer" && c.checked) set.add("grapple"); if (c.dataset.k === "grapple" && !c.checked) set.delete("longer"); P.abilities = ABILITIES.map((x) => x[0]).filter((k) => set.has(k)); renderInspector(); redraw(); markDirty(); };
+  for (const c of document.querySelectorAll(".iAbil")) c.onchange = () => { snap(); const had = abilitiesOf().includes("grapple"), set = new Set(abilitiesOf()); if (c.checked) set.add(c.dataset.k); else set.delete(c.dataset.k); if (c.dataset.k === "longer" && c.checked) set.add("grapple"); if (c.dataset.k === "grapple" && !c.checked) set.delete("longer"); P.abilities = ABILITIES.map((x) => x[0]).filter((k) => set.has(k)); renderInspector(); redraw(); markDirty();
+    if (!had && set.has("grapple") && !hasHookPoint()) { openKit("Grappling Hook kit"); toast(tr("Your player has the grappling hook! Add Pins and Needles from the Grappling Hook kit so there's something to throw it at."), 5200); } };
+  if ($("iOpenKit")) $("iOpenKit").onclick = () => openKit("Grappling Hook kit");
 }
+// is there anything in the game for the hook to catch (a pin or needle, in any scene)?
+const hasHookPoint = () => allLayers().some((l) => roleOf(l) === "scenery" && (l.hook == null ? window.TBPack.defaultHook(A.get(l.asset)) : +l.hook));
 function powerupHTML(l) {
   const give = l.give || "grapple", tip = { grapple: "You got the Grappling Hook!", repel: "You can Repel now!", longer: "Longer Thread!" }[give];
   return `<div class="q"><label>What does it give?</label>${seg("iGive", [["grapple", "Grappling hook"], ["repel", "Repel"], ["longer", "Longer thread"]], give)}<span class="hint">The player keeps it for the rest of the game, even after being caught.</span></div>

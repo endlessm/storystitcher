@@ -75,7 +75,11 @@ html[lang=es] .tabs button{flex:auto;font-size:15px;padding:8px 2px} /* "Herrami
 .folder > span{display:flex;flex-direction:column;align-items:center}
 .folder.big{grid-column:1/-1;flex-direction:row;gap:12px;padding:8px;justify-content:flex-start}
 .folder.big .fprev{width:136px;flex:none;grid-template-columns:repeat(4,30px)}
-.folder.picks{border-color:#e5d550;background:#fdfbe6}
+.folder.picks{border-color:#e5d550;background:#fdfbe6}.folder.kit{border-color:#f0a830;background:#fff4e0}.folder.kit b::before{content:"✦ ";color:#c47a00}
+.kitnote{grid-column:1/-1;background:#fff4e0;border:2px solid #f6cf8a;border-radius:10px;padding:8px 10px;color:#5b3d00;font-size:13px;font-weight:700;line-height:1.35}
+.asset.kitpiece{border-color:#f6cf8a}.asset.kitpiece span small{display:block;font-size:10.5px;font-weight:700;color:var(--c);line-height:1.15;margin-top:1px}
+.kitgo{margin:8px 0 2px;align-self:flex-start;border-color:#f0a830;background:#fff4e0}
+#libgrid.flash{animation:kitflash 1.2s ease}@keyframes kitflash{0%{box-shadow:0 0 0 0 rgba(240,168,48,.7)}40%{box-shadow:0 0 0 8px rgba(240,168,48,.35)}100%{box-shadow:0 0 0 0 rgba(240,168,48,0)}}
 .folder.big b{font-size:16px;text-align:left;min-height:0}.folder.big > span{align-items:flex-start}
 .libnote{grid-column:1/-1;font-size:13px;color:var(--muted);padding:8px 2px}
 .quick{grid-column:1/-1;font:700 12px Nunito;color:var(--muted);text-transform:none;margin:4px 0 0}
@@ -343,8 +347,8 @@ html[lang=es] .roles{grid-template-columns:repeat(3,1fr)} /* the Spanish role na
   <div class="row"><button class="btn primary" id="hClose">Got it</button></div>
 </div></div>
 <div class="toast" id="toast"></div>
-<script src="config.js?v=20261209f"></script>
-<script src="i18n.js?v=20261209f"></script><script src="i18n_es.js?v=20261209f"></script>
-<script src="gen.js?v=20261209f"></script><script src="render.js?v=20261209f"></script><script src="export.js?v=20261209f"></script><script src="assets.js?v=20261209f"></script><script src="library.js?v=20261209f"></script><script src="makers.js?v=20261209f"></script><script src="play.js?v=20261209f"></script><script src="pack.js?v=20261209f"></script><script src="app.js?v=20261209f"></script><script src="tips.js?v=20261209f"></script><script src="views.js?v=20261209f"></script>
+<script src="config.js?v=20261209g"></script>
+<script src="i18n.js?v=20261209g"></script><script src="i18n_es.js?v=20261209g"></script>
+<script src="gen.js?v=20261209g"></script><script src="render.js?v=20261209g"></script><script src="export.js?v=20261209g"></script><script src="assets.js?v=20261209g"></script><script src="library.js?v=20261209g"></script><script src="makers.js?v=20261209g"></script><script src="play.js?v=20261209g"></script><script src="pack.js?v=20261209g"></script><script src="app.js?v=20261209g"></script><script src="tips.js?v=20261209g"></script><script src="views.js?v=20261209g"></script>
 </body>
 </html>
