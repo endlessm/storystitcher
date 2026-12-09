@@ -51,7 +51,7 @@
     const solidOf = (s) => { const fw = s.foot ? s.foot[0] : 40, fh = s.foot ? s.foot[1] : 24; return { s, x0: s.x - fw / 2, y0: s.y - fh, x1: s.x + fw / 2, y1: s.y + 2 }; };
     const solidsOf = (sprites) => sprites.filter((s) => s.role === "scenery" && s.solid && !s.away).map(solidOf);
     let solids = [];
-    const blockedAt = (x, y) => { const c = cellAt(x, y); return c === 1 || (c === 2 && G.vw === 0) || solids.some((b) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1); }; /* the Void blocks like water, unless the scene says it unweaves (vw 1; games made before have none and unweave) */
+    const blockedAt = (x, y) => { const c = cellAt(x, y); if (friendIn(x, y)) return true; return c === 1 || (c === 2 && G.vw === 0) || solids.some((b) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1); }; /* the Void blocks like water, unless the scene says it unweaves (vw 1; games made before have none and unweave) */
     const FOOT = 14;
     const blocked = (x, y) => blockedAt(x - FOOT, y) || blockedAt(x + FOOT, y) || blockedAt(x, y - 6) || blockedAt(x, y + 2) || blockedAt(x - FOOT, y - 6) || blockedAt(x + FOOT, y - 6);
     // ---------- the cast ----------
@@ -79,11 +79,11 @@
       let pl = cast.find((s) => s.role === "player");
       if (!pl && prevPlayer) { pl = { ...prevPlayer, i: -1, sx: sc.W / 2, sy: sc.H / 2, dead: false, gone: false }; cast.push(pl); }
       // pieces a goal makes appear wait, out of the game, until it is reached
-      for (const g of cast) if (g.role === "goal" && g.show) for (const k of g.show) if (cast[k] && cast[k] !== pl) cast[k].away = true;
+      for (const g of cast) if ((g.role === "goal" || g.role === "friend") && g.show) for (const k of g.show) if (cast[k] && cast[k] !== pl) cast[k].away = true;
       const here = cast.filter((s) => !s.away), its = here.filter((s) => s.role === "item"), gls = here.filter((s) => s.role === "goal");
-      const ends = cast.some((s) => s.role === "goal" && s.fin !== 0), anyItems = cast.some((s) => s.role === "item");
+      const ends = cast.some((s) => (s.role === "goal" && s.fin !== 0) || (s.role === "friend" && s.fin === 1)), anyItems = cast.some((s) => s.role === "item");
       return (SS[i] = { S: here, cast, player: pl, items: its, goals: gls, enemies: here.filter((s) => s.role === "enemy"), friends: here.filter((s) => s.role === "friend"), doors: here.filter((s) => s.role === "door"),
-        win: sc.win || (ends ? (anyItems ? "both" : "goal") : anyItems ? "collect" : "explore"), got: 0, solids: solidsOf(cast) });
+        win: sc.win || (ends ? (anyItems ? "both" : "goal") : anyItems && !cast.some((s) => s.role === "friend" && s.need) ? "collect" : "explore"), got: 0, solids: solidsOf(cast) }); /* a friend who wants everything collected is the point of collecting */
     }
     function useScene(i, prevPlayer) {
       if (SS[si]) SS[si].got = got;
@@ -102,7 +102,10 @@
     // Arrive in scene i: across from the edge walked off, in front of the door back to where the player came from, or at
     // the scene's own start. Getting caught sends the player back to where they arrived.
     function enter(i, o = {}) {
-      const from = si, prev = player; useScene(i, prev);
+      const from = si, prev = player, fol = SS[from] && i !== from ? SS[from].friends.filter((f) => f.mode === "follow" && !f.left) : [];
+      for (const f of fol) { const c = SS[from]; for (const L of [c.S, c.friends, c.cast]) { const k = L.indexOf(f); if (k >= 0) L.splice(k, 1); } }
+      useScene(i, prev);
+      if (fol.length) { const c = here(); for (const f of fol) { c.S.push(f); c.friends.push(f); c.cast.push(f); } }
       if (!player) return;
       let ax = null, ay = null;
       if (o.edge && prev) [ax, ay] = { e: [22, prev.y], w: [W - 22, prev.y], s: [prev.x, 26], n: [prev.x, H - 10] }[o.edge];
@@ -161,9 +164,69 @@
       const c = here(); for (const k of g.show || []) if (c.cast[k]) bring(c.cast[k]); for (const k of g.hide || []) if (c.cast[k]) take(c.cast[k]);
       if (g.msg) say(g.msg, 3.2);
     }
+    // ---------- friends ----------
+    // A friend's words are bubbles, one after another (Space, or a tap, shows the next). Hearing the last one is the
+    // interaction: then they can walk to a new spot, follow the player (even to other scenes), leave, say something new
+    // from then on, show a message, bring pieces in or take them away, and finish the scene. A friend can want everything
+    // in the scene collected first, and can stand in the way until talked to.
+    let talkPress = false, mover = null; const TOUCH = !!(window.matchMedia && matchMedia("(pointer: coarse)").matches);
+    const linesOf = (f) => f.lines || (f.say ? [f.say] : []);
+    const waiting = (f) => !f.done && f.need && got < itemTotal();
+    function wordsOf(f) {
+      if (f.done) { if (f.mode === "follow" || f.leaveAt) return []; const L = linesOf(f); return f.after ? [f.after] : L.length ? [L[L.length - 1]] : []; } /* a companion keeps quiet; others repeat their last words */
+      if (waiting(f)) return [f.needSay || T(`Could you find everything first? You have ${got} of ${itemTotal()}.`, `¿Puedes encontrarlo todo primero? Tienes ${got} de ${itemTotal()}.`)];
+      return linesOf(f);
+    }
+    const chatting = (f) => { const w = wordsOf(f); return !f.done && !waiting(f) ? true : (f.li || 0) < w.length - 1; }; /* Space talks (instead of repelling) while there is more to hear */
+    const friendIn = (x, y) => friends.some((f) => f.block && f !== mover && f.mode !== "follow" && !f.left && Math.abs(x - f.x) < 24 && y > f.y - 20 && y < f.y + 8);
+    function friendMove(f, dt) {
+      if (f.leaveAt && time >= f.leaveAt) { f.leaveAt = 0; take(f); return; }
+      const sp = 120;
+      if (f.mode === "walk") {
+        const t = f.walk[f.wi || 0], stuck = step(f, t[0], t[1], sp, dt);
+        if (Math.hypot(t[0] - f.x, t[1] - f.y) < 4 || stuck) { f.wi = (f.wi || 0) + 1; if (f.wi >= f.walk.length) { f.mode = null; f.x0 = f.x; f.y0 = f.y; f.beh = "stand"; } }
+      } else if (f.mode === "follow" && player) {
+        const d = Math.hypot(player.x - f.x, player.y - f.y);
+        if (d > 640) { [f.x, f.y] = clearSpot(player.x - 46, player.y + 4); f.moving = false; } /* lost behind something: catch up */
+        else if (d > 78) step(f, player.x, player.y, Math.max(sp, d * 2.2), dt); else { f.moving = false; faceTo(f, player.x); }
+      } else if (talking === f && player) { f.moving = false; faceTo(f, player.x); }
+      else if (f.beh === "wander") wander(f, 70, dt);
+      else if (f.beh === "patrol" && f.path && f.path.length) {
+        const pts = [[f.x0, f.y0], ...f.path], t = pts[f.pi], stuck = step(f, t[0], t[1], 80, dt);
+        if (Math.hypot(t[0] - f.x, t[1] - f.y) < 4 || stuck) { if (f.pi + f.pd >= pts.length || f.pi + f.pd < 0) f.pd = -f.pd; f.pi += f.pd; }
+      } else f.moving = false;
+      pose(f, f.moving ? (f.mode === "follow" && f.moving && Math.hypot(player.x - f.x, player.y - f.y) > 160 ? "run" : "walk") : "idle");
+    }
+    function talkFriends() {
+      const was = talking; talking = null; let best = 120;
+      for (const f of friends) { if (f.leaveAt) continue; const d = Math.hypot(player.x - f.x, player.y - f.y); if (d < best && wordsOf(f).length) { best = d; talking = f; } }
+      if (was && was !== talking && was.lastAt != null && !was.done) { if (fire(was)) return true; } /* walked away after the last words */
+      const f = talking, press = talkPress; talkPress = false; if (!f) return false;
+      if (f.li == null) f.li = 0;
+      const w = wordsOf(f); if (f.li >= w.length) f.li = w.length - 1;
+      if (press && f.li < w.length - 1) { f.li++; return false; }
+      if (!f.done && !waiting(f) && f.li === w.length - 1) {
+        if (f.lastAt == null) f.lastAt = time;
+        else if (press || time - f.lastAt > 3.5) return fire(f);
+      }
+      if (press && f.done) f.li = 0; /* hear them again */
+      return false;
+    }
+    // what happens once the player has heard everything
+    function fire(f) {
+      if (f.done) return false; f.done = true; f.li = 0; f.lastAt = null; if (talking === f) talking = f.after ? f : null;
+      reach(f);
+      if (f.then === "walk" && f.walk && f.walk.length) { f.mode = "walk"; f.wi = 0; }
+      else if (f.then === "follow") { f.mode = "follow"; }
+      else if (f.then === "leave") { f.leaveAt = time + 0.5; }
+      if (f.fin === 1) { if (f.msg) { ending = { at: time + 2.2, to: f.to }; return false; } finishScene(f.to); return true; }
+      return false;
+    }
     function resetRun() {
+      for (const f of friends) if (f.mode === "walk") { const end = f.walk[f.walk.length - 1]; f.x0 = end[0]; f.y0 = end[1]; f.mode = null; } /* caught mid-walk: they're already there */
       blobs = []; for (const s of S) { s.inkT = null; s.throwing = false; s.repT = null; s.aware = 0; s.hunt = null; s.seeing = false; s.dir = null; s.alertT = -9; }
       for (const s of S) { if (s.dead) continue; s.x = s.x0; s.y = s.y0; s.flip = s.f0; s.pi = 0; s.pd = 1; s.moving = false; s.tx = s.x0; s.ty = s.y0; s.chasing = false; s.alertUntil = 0; s.st = "idle"; s.stT = 0; }
+      if (player) for (const f of friends) if (f.mode === "follow") { [f.x, f.y] = clearSpot(player.x - 46, player.y + 4); f.tx = f.x; f.ty = f.y; }
     }
     // opts.start: the editor plays from the scene being worked on; everything else starts at the first scene.
     const START = Math.max(0, Math.min(SCENES.length - 1, opts.start || 0));
@@ -180,7 +243,9 @@
       const k = KEY[e.key.toLowerCase()];
       if (k) { keys[k] = down; e.preventDefault(); if (down && state === "intro") state = "run"; }
       if (e.key === "Shift") keys.run = down; /* hold Shift to run, as in the game */
-      if ((e.key === " " || e.key.toLowerCase() === "x") && state === "run") { keys.act = down; e.preventDefault(); return; } /* Space repels */
+      if ((e.key === " " || e.key.toLowerCase() === "x" || e.key.toLowerCase() === "e") && state === "run") { /* Space repels, or talks to the friend beside the player */
+        if (down && !e.repeat && talking && chatting(talking)) talkPress = true; else if (e.key.toLowerCase() !== "e") keys.act = down;
+        e.preventDefault(); return; }
       if (down && (e.key === " " || e.key === "Enter")) { if (state === "intro") { state = "run"; e.preventDefault(); } else if (state === "won") { restart(); e.preventDefault(); } }
       if (down && e.key.toLowerCase() === "r" && state === "won") restart();
     };
@@ -199,8 +264,8 @@
     }
     // ---------- movement ----------
     function moveTo(s, nx, ny, solidCheck = true) {
-      const okX = !solidCheck || !blocked(nx, s.y), okY = !solidCheck || !blocked(okX ? nx : s.x, ny);
-      if (okX) s.x = nx; if (okY) s.y = ny; return okX || okY;
+      mover = s; const okX = !solidCheck || !blocked(nx, s.y), okY = !solidCheck || !blocked(okX ? nx : s.x, ny);
+      mover = null; if (okX) s.x = nx; if (okY) s.y = ny; return okX || okY;
     }
     function step(s, tx, ty, speed, dt) {
       const dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy); if (d < 2) { s.moving = false; return true; }
@@ -228,6 +293,7 @@
         // repel, for every player (the game's PlayerRepel): 0.6 s, the air stream blowing from 0.3 s to the end. A fresh
         // press skips the wind-up; holding it repels again and again. A StoryWeaver swings its needle as it does.
         const rep = anOf(player, "attack");
+        if (tapAct && talking && chatting(talking)) { tapAct = false; talkPress = true; } /* a tap talks to a friend, as Space does */
         if (keys.act || tapAct) {
           if (player.repT == null) { player.repT = 0.3; player.hit = false; player.repN = (player.repN || 0) + 1; if (rep) act(player, "attack", rep.s0 || 0.3); }
           else if (player.repT >= 0.6) { player.repT = 0; player.hit = false; player.repN = (player.repN || 0) + 1; if (rep) act(player, "attack", 0); }
@@ -267,11 +333,10 @@
         if (player && !attract && Math.abs(player.x - e.x) < half && Math.abs(player.y - (e.y - 16)) < half) return caught(e.catchText || T("Caught! Back to the start.", "¡Atrapado! Vuelves al inicio."), e);
       }
       if (blobs.length && inkFly(dt)) return;
-      for (const f of friends) { if (f.beh === "wander") wander(f, 70, dt); pose(f, f.moving ? "walk" : "idle"); }
+      for (const f of friends.slice()) friendMove(f, dt);
       if (!player || attract) return;
-      // friends talk when the player comes close
-      talking = null; let best = 120;
-      for (const f of friends) { const d = Math.hypot(player.x - f.x, player.y - f.y); if (d < best && f.say) { best = d; talking = f; } }
+      // friends talk when the player comes close; Space shows their next words; the last words set off what happens after
+      if (talkFriends()) return;
       // collectibles
       for (const it of items) if (!it.hidden && Math.hypot(player.x - it.x, player.y - (it.y - 10)) < 42) {
         it.hidden = true; got++; for (let k = 0; k < 14; k++) sparks.push({ x: it.x, y: it.y - 20, vx: (R() - 0.5) * 240, vy: -R() * 260 - 60, life: 0.6 + R() * 0.4, c: k % 2 ? "#e5d550" : "#fffbd8" });
@@ -628,11 +693,20 @@
     function overlay(z, sx, sy) {
       const cw = canvas.width, ch = canvas.height; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       // a friend's words
+      if (state === "run" && player && !attract) for (const f of friends) { /* "…" over a friend with something new to say */
+        if (f === talking || f.done || f.leaveAt || !wordsOf(f).length) continue; const fr = frameOf(f), top = (f.y - (fr ? fr[5] * (f.sc || 1) : 60)) * z + view.oy + sy, x = f.x * z + view.ox + sx, bob = Math.sin(time * 3 + (f.ph || 0) * 6) * 3 * dpr;
+        const w = 34 * dpr, h = 22 * dpr, y = top - h - 8 * dpr + bob; ctx.fillStyle = "rgba(22,28,46,.18)"; ctx.beginPath(); ctx.roundRect(x - w / 2 + 2 * dpr, y + 3 * dpr, w, h, 11 * dpr); ctx.fill();
+        ctx.fillStyle = waiting(f) ? "#fff6c2" : "#ffffff"; ctx.beginPath(); ctx.roundRect(x - w / 2, y, w, h, 11 * dpr); ctx.fill(); ctx.beginPath(); ctx.moveTo(x - 5 * dpr, y + h - 1); ctx.lineTo(x + 5 * dpr, y + h - 1); ctx.lineTo(x, y + h + 6 * dpr); ctx.fill();
+        ctx.fillStyle = "#485884"; ctx.font = font(16); ctx.fillText(waiting(f) && (f.li || 0) > 0 ? "?" : "…", x, y + h / 2 - 2 * dpr);
+      }
       if (talking && state === "run") {
-        ctx.font = font(17, 600); const lines = wrapText(ctx, talking.say, 260 * dpr), lh = 22 * dpr, w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 34 * dpr, h = lines.length * lh + 24 * dpr;
+        const words = wordsOf(talking), text = words[Math.min(talking.li || 0, words.length - 1)] || "", more = (talking.li || 0) < words.length - 1 || (!talking.done && !waiting(talking));
+        ctx.font = font(17, 600); const lines = wrapText(ctx, text, 260 * dpr), lh = 22 * dpr, hint = more ? ((talking.li || 0) < words.length - 1 ? (TOUCH ? T("Tap ▸", "Toca ▸") : T("Space ▸", "Espacio ▸")) : (TOUCH ? T("Tap ✓", "Toca ✓") : T("Space ✓", "Espacio ✓"))) : "", foot = hint ? 18 * dpr : 0;
+        const w = Math.max(hint ? 110 * dpr : 0, ...lines.map((l) => ctx.measureText(l).width)) + 34 * dpr, h = lines.length * lh + 24 * dpr + foot;
         const fr = frameOf(talking), top = (talking.y - (fr ? fr[5] * (talking.sc || 1) : 60)) * z + view.oy + sy;
         let x = talking.x * z + view.ox + sx - w / 2, y = top - h - 16 * dpr; x = Math.max(8 * dpr, Math.min(cw - w - 8 * dpr, x)); y = Math.max(8 * dpr, y);
         panel(x, y, w, h); ctx.fillStyle = "#161c2e"; lines.forEach((l, i) => ctx.fillText(l, x + w / 2, y + 12 * dpr + lh * (i + 0.5)));
+        if (hint) { ctx.font = font(12, 700); ctx.fillStyle = "#4697ac"; ctx.textAlign = "right"; ctx.fillText(hint, x + w - 14 * dpr, y + h - 15 * dpr); ctx.textAlign = "center"; if (words.length > 1) { ctx.textAlign = "left"; ctx.fillStyle = "#9aa3bd"; ctx.fillText(`${(talking.li || 0) + 1}/${words.length}`, x + 14 * dpr, y + h - 15 * dpr); ctx.textAlign = "center"; } }
         const tx = Math.max(x + 20 * dpr, Math.min(x + w - 20 * dpr, talking.x * z + view.ox + sx)); ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.moveTo(tx - 9 * dpr, y + h - 2 * dpr); ctx.lineTo(tx + 9 * dpr, y + h - 2 * dpr); ctx.lineTo(tx, y + h + 12 * dpr); ctx.fill();
       }
       // the score
@@ -645,7 +719,7 @@
         ctx.fillStyle = "#485884"; ctx.font = font(15, 600); ctx.fillText(I.by, cw / 2, y + 70 * dpr);
         ctx.fillStyle = "#161c2e"; ctx.font = font(17, 600); lines.forEach((l, i) => ctx.fillText(l, cw / 2, y + 100 * dpr + i * 24 * dpr));
         ctx.fillStyle = "#924159"; ctx.font = font(18); ctx.fillText(player ? I.go : T("This game needs a player", "Este juego necesita un jugador"), cw / 2, y + h - 30 * dpr);
-        if (player) { ctx.fillStyle = "#485884"; ctx.font = font(14, 600); ctx.fillText(T("Arrows or WASD to move · hold Shift to run · Space to repel", "Flechas o WASD para moverte · Mayús para correr · Espacio para repeler"), cw / 2, y + h - 58 * dpr); }
+        if (player) { ctx.fillStyle = "#485884"; ctx.font = font(14, 600); ctx.fillText(T("Arrows or WASD to move · hold Shift to run · Space to talk or repel", "Flechas o WASD para moverte · Mayús para correr · Espacio para hablar o repeler"), cw / 2, y + h - 58 * dpr); }
       }
       if (state === "won") {
         const w = Math.min(cw - 40 * dpr, 560 * dpr); ctx.font = font(18, 600); const lines = wrapText(ctx, pkg.winText || T("You made it!", "¡Lo lograste!"), w - 60 * dpr), h = (160 + lines.length * 26) * dpr, x = (cw - w) / 2, y = (ch - h) / 2;

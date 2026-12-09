@@ -112,7 +112,20 @@
         if (role === "door") { const t = l.to ? ix(l.to) : null; if (t != null && t !== si) s.to = t; } /* where the door leads */
         if (role === "enemy" && l.sight) s.sight = { r: Math.round((l.sightRange || 5) * 64.4), n: l.notice == null ? 1 : +l.notice, on: l.seen === "chase" ? "chase" : "catch" }; /* line of sight */
       if (role === "enemy") { s.beh = l.beh || "patrol"; s.speed = l.speed || "normal"; s.range = l.range || 3; s.reach = Math.max(1, Math.min(5, l.reach || 1)); if (l.path && l.path.length) s.path = l.path.map((p) => [Math.round(p[0]), Math.round(p[1])]); if (s.beh === "patrol" && !s.path) s.beh = "wander"; }
-        if (role === "friend") { s.say = String(l.say || "").slice(0, 300); s.beh = l.beh === "wander" ? "wander" : "stand"; }
+        if (role === "friend") { /* their words (one bubble a line), how they move, and what talking to them does */
+          const lines = String(l.say || "").split(/\n+/).map((t) => t.trim()).filter(Boolean).slice(0, 12).map((t) => t.slice(0, 300));
+          s.say = lines.join(" "); if (lines.length > 1) s.lines = lines; /* say: the words as one, for players made before */
+          s.beh = l.beh === "wander" ? "wander" : l.beh === "patrol" && l.path && l.path.length ? "patrol" : "stand";
+          if (s.beh === "patrol") s.path = l.path.map((p) => [Math.round(p[0]), Math.round(p[1])]);
+          if (l.block) s.block = 1;
+          if (l.need) { s.need = 1; if (l.needSay) s.needSay = String(l.needSay).slice(0, 300); }
+          if (l.afterSay) s.after = String(l.afterSay).slice(0, 300);
+          if (l.then === "walk" && l.walk && l.walk.length) { s.then = "walk"; s.walk = l.walk.map((p) => [Math.round(p[0]), Math.round(p[1])]); }
+          else if (l.then === "follow" || l.then === "leave") s.then = l.then;
+          if (l.msg) s.msg = String(l.msg).slice(0, 200);
+          if (l.fin === true) { s.fin = 1; if (l.goTo) { const t = l.goTo === "win" ? -1 : ix(l.goTo); if (t != null && t !== si) s.to = t; } }
+          s._show = (l.show || []).slice(); s._hide = (l.hide || []).slice();
+        }
         if (role === "player") s.speed = l.speed || "normal";
         if (role === "goal") { /* what reaching it does: finish the scene (or not), a message, pieces that appear or disappear */
           if (l.fin === false) s.fin = 0; if (l.msg) s.msg = String(l.msg).slice(0, 200);

@@ -6,7 +6,7 @@ const G = window.TBGen, R = window.TBRender, CELL = 64;
 const WORLD_W = 24 * CELL, WORLD_H = 14 * CELL; /* one screen of game: 24 by 14 tiles */
 const STORE = "tbss_game_v1";
 let A = null, P = null, sel = null, tool = "move", paintKind = "dirt", brush = 1, addRole = "player", libPath = [], libQ = "", libTree = null;
-let view = { z: 1, ox: 0, oy: 0 }, undoStack = [], redoStack = [], need = true, motionReady = false, routeMode = false, game = null, downloads = null;
+let view = { z: 1, ox: 0, oy: 0 }, undoStack = [], redoStack = [], need = true, motionReady = false, routeMode = false, routeKey = "path", game = null, downloads = null;
 // English or Spanish (i18n.js): the page translates itself; text drawn on the canvas, and the example game, ask here.
 const tr = (s, v) => (window.TBi18n ? window.TBi18n.t(s, v) : s);
 const uidOf = () => Math.random().toString(36).slice(2, 10);
@@ -16,7 +16,7 @@ function toast(t, ms = 2600) { const e = $("toast"); e.textContent = t; e.classL
 // ---------- roles ----------
 const ROLE = {
   player: { name: "Player", badge: "YOU", col: "#4697ac", ask: "Pick how your player looks", hint: "This is who you move with the arrow keys. There's one player." },
-  friend: { name: "Friend", badge: "FRIEND", col: "#43b566", ask: "Pick how your friend looks", hint: "Friends say something when the player walks up to them." },
+  friend: { name: "Friend", badge: "FRIEND", col: "#43b566", ask: "Pick how your friend looks", hint: "Friends talk to the player. Once they have, they can move, follow, open the way or finish the scene." },
   enemy: { name: "Enemy", badge: "ENEMY", col: "#e76161", ask: "Pick how your enemy looks", hint: "If an enemy touches the player, the player goes back to the start." },
   goal: { name: "Goal", badge: "GOAL", col: "#e5d550", ask: "Pick a goal to reach", hint: "Reaching a goal can finish the scene, show a message, and make things appear or disappear." },
   door: { name: "Portal", badge: "PORTAL", col: "#63c9c9", ask: "Pick a portal: a mine entrance, a doorway or anything that leads somewhere", hint: "When the player walks into it, they go to another scene." },
@@ -221,6 +221,18 @@ function draw() {
   ctx.drawImage(buf, 0, 0);
   // what each piece is: routes, ranges, badges, the selection
   ctx.save(); ctx.translate(ox, oy);
+  for (const l of P.layers) { /* friends: a patrol, and where they walk after talking (a canary trail ending in a flag) */
+    if (roleOf(l) !== "friend") continue;
+    if (l.beh === "patrol" && l.path && l.path.length) {
+      const pts = [[l.x, l.y], ...l.path]; ctx.strokeStyle = "rgba(67,181,102,.85)"; ctx.lineWidth = 3 * d; ctx.setLineDash([8 * d, 6 * d]); ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x * z, y * z) : ctx.moveTo(x * z, y * z))); ctx.stroke(); ctx.setLineDash([]);
+      l.path.forEach(([x, y], i) => { ctx.fillStyle = "#fff"; ctx.strokeStyle = "#2f8a4c"; ctx.lineWidth = 2.5 * d; ctx.beginPath(); ctx.arc(x * z, y * z, 11 * d, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#2f8a4c"; ctx.font = `800 ${12 * d}px Nunito`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(i + 1), x * z, y * z + 0.5 * d); });
+    }
+    if (l.then === "walk" && l.walk && l.walk.length && (showLabels || sel === l.id)) {
+      const pts = [[l.x, l.y], ...l.walk], on = sel === l.id; ctx.strokeStyle = on ? "rgba(214,170,40,.95)" : "rgba(214,170,40,.55)"; ctx.lineWidth = 3 * d; ctx.setLineDash([3 * d, 6 * d]); ctx.lineCap = "round"; ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x * z, y * z) : ctx.moveTo(x * z, y * z))); ctx.stroke(); ctx.setLineDash([]); ctx.lineCap = "butt";
+      l.walk.forEach(([x, y], i) => { const last = i === l.walk.length - 1; ctx.fillStyle = last ? "#e5d550" : "#fffbe0"; ctx.strokeStyle = "#8a7414"; ctx.lineWidth = 2.5 * d; ctx.beginPath(); ctx.arc(x * z, y * z, (last ? 13 : 10) * d, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#5b4c0c"; ctx.font = `800 ${(last ? 13 : 11) * d}px Nunito`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(last ? "⚑" : String(i + 1), x * z, y * z + 0.5 * d); });
+    }
+    if (l.block && sel === l.id) { ctx.strokeStyle = "rgba(67,181,102,.9)"; ctx.lineWidth = 2 * d; ctx.setLineDash([5 * d, 4 * d]); ctx.strokeRect((l.x - 24) * z, (l.y - 20) * z, 48 * z, 28 * z); ctx.setLineDash([]); }
+  }
   for (const l of P.layers) {
     const role = roleOf(l); if (role !== "enemy") continue;
     if (l.beh === "patrol" && l.path && l.path.length) {
@@ -243,13 +255,13 @@ function draw() {
     const role = roleOf(l), q = R.spriteRect(l, A); if (!q) continue;
     if (sel === l.id) { ctx.strokeStyle = "#e5d550"; ctx.lineWidth = 3 * d; ctx.strokeRect(q.x * z - 2 * d, q.y * z - 2 * d, q.w * z + 4 * d, q.h * z + 4 * d); }
     if (role === "scenery" || !showLabels) continue;
-    const txt = tr(ROLE[role].badge) + (role === "friend" && l.say ? " …" : "") + (role === "door" ? (l.to && sceneNameOf(l.to) ? " → " + sceneNameOf(l.to) : " → ?") : ""), f = `800 ${11 * d}px Nunito`; ctx.font = f;
+    const txt = tr(ROLE[role].badge) + (role === "friend" && l.say ? " …" : "") + (role === "friend" && (l.then || l.show || l.hide || l.fin === true || l.msg != null) ? " ✦" : "") + (role === "door" ? (l.to && sceneNameOf(l.to) ? " → " + sceneNameOf(l.to) : " → ?") : ""), f = `800 ${11 * d}px Nunito`; ctx.font = f;
     const tw = ctx.measureText(txt).width + 14 * d, bx = l.x * z - tw / 2, by = Math.max(2 * d, q.y * z - 20 * d);
     ctx.fillStyle = ROLE[role].col; ctx.beginPath(); ctx.roundRect(bx, by, tw, 17 * d, 9 * d); ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 1.5 * d; ctx.stroke();
     ctx.fillStyle = role === "item" ? "#fff" : "#161c2e"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(txt, l.x * z, by + 9 * d);
   }
   // pieces a goal brings in or takes away: a dashed outline and a tag, and lines from the selected goal to them
-  const selG = P.layers.find((g) => g.id === sel && roleOf(g) === "goal");
+  const selG = P.layers.find((g) => g.id === sel && (roleOf(g) === "goal" || roleOf(g) === "friend"));
   for (const l of P.layers) {
     const sh = goalsFor(l, "show").length, hd = goalsFor(l, "hide").length; if (!sh && !hd) continue; const q = R.spriteRect(l, A); if (!q) continue;
     const linked = selG && ((selG.show || []).includes(l.id) || (selG.hide || []).includes(l.id));
@@ -308,16 +320,16 @@ function select(id) { sel = id; if (routeMode) setRouteMode(false); if (!id) dra
 let drag = null, brushAt = null, painted = false;
 // A patrol stop under the pointer (the selected enemy's first), within the drawn circle and a little more.
 function hitStop(wx, wy) {
-  const r = 15 / view.z, en = P.layers.filter((l) => roleOf(l) === "enemy" && l.beh === "patrol" && l.path && l.path.length).sort((a, b) => (b.id === sel) - (a.id === sel));
-  for (const l of en) for (let i = l.path.length - 1; i >= 0; i--) if (Math.hypot(l.path[i][0] - wx, l.path[i][1] - wy) <= r) return { l, i };
+  const r = 15 / view.z, en = P.layers.filter((l) => { const ro = roleOf(l); return (ro === "enemy" || ro === "friend") && ((l.beh === "patrol" && l.path && l.path.length) || (ro === "friend" && l.then === "walk" && l.walk && l.walk.length)); }).sort((a, b) => (b.id === sel) - (a.id === sel));
+  for (const l of en) for (const k of ["walk", "path"]) { const p = l[k]; if (!p || (k === "path" && l.beh !== "patrol") || (k === "walk" && l.then !== "walk")) continue; for (let i = p.length - 1; i >= 0; i--) if (Math.hypot(p[i][0] - wx, p[i][1] - wy) <= r) return { l, i, k }; }
   return null;
 }
 cv.addEventListener("pointerdown", (e) => {
   if (!P || game) return; cv.setPointerCapture(e.pointerId);
   const r = cv.getBoundingClientRect(), [wx, wy] = toWorld(e.clientX - r.left, e.clientY - r.top);
   const st = tool !== "paint" && hitStop(wx, wy); /* route stops can be picked up and moved */
-  if (st) { if (sel !== st.l.id) { sel = st.l.id; if (narrowR()) drawer("r", true); } drag = { mode: "stop", l: st.l, i: st.i, moved: false }; refresh(); return; }
-  if (routeMode) { const l = selected(); if (l && wx >= 0 && wy >= 0 && wx <= P.worldW && wy <= P.worldH) { snap(); l.path = l.path || []; l.path.push([Math.round(wx), Math.round(wy)]); syncRoute(); refresh(); } return; }
+  if (st) { if (sel !== st.l.id) { sel = st.l.id; if (narrowR()) drawer("r", true); } drag = { mode: "stop", l: st.l, i: st.i, k: st.k, moved: false }; refresh(); return; }
+  if (routeMode) { const l = selected(); if (l && wx >= 0 && wy >= 0 && wx <= P.worldW && wy <= P.worldH) { snap(); l[routeKey] = l[routeKey] || []; l[routeKey].push([Math.round(wx), Math.round(wy)]); syncRoute(); refresh(); } return; }
   if (tool === "paint") { snap(); painted = false; drag = { mode: "paint", erase: e.button === 2 }; paintAt(wx, wy, drag.erase); return; }
   const lt = hitLight(wx, wy);
   if (lt) { if (sel !== lt.id && narrowR()) drawer("r", true); sel = lt.id; drag = { mode: "light", wx, wy, l: lt, x: lt.x, y: lt.y, moved: false }; refresh(); return; }
@@ -334,7 +346,7 @@ cv.addEventListener("pointermove", (e) => {
   if (drag.mode === "paint") paintAt(wx, wy, drag.erase);
   else if (drag.mode === "stop") {
     if (!drag.moved) { drag.moved = true; snap(); } cv.style.cursor = "grabbing";
-    drag.l.path[drag.i] = [Math.round(Math.max(0, Math.min(P.worldW, wx))), Math.round(Math.max(0, Math.min(P.worldH, wy)))]; redraw();
+    drag.l[drag.k][drag.i] = [Math.round(Math.max(0, Math.min(P.worldW, wx))), Math.round(Math.max(0, Math.min(P.worldH, wy)))]; redraw();
   }
   else if (drag.mode === "light") {
     const dx = wx - drag.wx, dy = wy - drag.wy; if (!drag.moved && Math.hypot(dx, dy) * view.z < 3) return;
@@ -440,10 +452,11 @@ function copySel() { const lt = selLight(); if (lt) { snap(); const c = { ...JSO
 function flipSel() { const l = selected(); if (!l) return; snap(); l.flip = !l.flip; refresh(); }
 
 // ---------- patrol routes ----------
-function setRouteMode(on) { routeMode = on; $("routebar").classList.toggle("on", on); if (on) setTool("move"); syncRoute(); redraw(); renderInspector(); }
-function syncRoute() { const l = selected(), n = l && l.path ? l.path.length : 0; $("routeText").textContent = n ? `${n} stop${n === 1 ? "" : "s"}. Click to add more, then Done.` : "Click the map to add stops on the patrol"; }
+function setRouteMode(on, key) { routeMode = on; if (key) routeKey = key; else if (!on) routeKey = "path"; $("routebar").classList.toggle("on", on); if (on) setTool("move"); syncRoute(); redraw(); renderInspector(); }
+function syncRoute() { const l = selected(), n = l && l[routeKey] ? l[routeKey].length : 0; $("routebar").classList.toggle("walk", routeKey === "walk");
+  $("routeText").textContent = routeKey === "walk" ? (n === 1 ? tr("1 stop: where they end up. Click to add more, then Done.") : n ? tr("{n} stops. The last is where they end up. Click to add more, then Done.", { n }) : tr("Click the map where they should walk to")) : n ? `${n} stop${n === 1 ? "" : "s"}. Click to add more, then Done.` : "Click the map to add stops on the patrol"; }
 $("routeDone").onclick = () => setRouteMode(false);
-$("routeUndo").onclick = () => { const l = selected(); if (l && l.path && l.path.length) { snap(); l.path.pop(); syncRoute(); refresh(); } };
+$("routeUndo").onclick = () => { const l = selected(), p = l && l[routeKey]; if (p && p.length) { snap(); p.pop(); syncRoute(); refresh(); } };
 
 // ---------- the library ----------
 function thumb(a, size = 64) {
@@ -591,8 +604,7 @@ function renderInspector() {
   let html = `<div class="ihead"><canvas id="iThumb" width="56" height="56"></canvas><div><b>${esc(pretty(a || {}))}</b><span class="pill" style="background:${R0.col}">${esc(R0.name)}</span></div></div>
     <div class="q"><label>What is it in your game?</label><div class="rolepick" id="iRole">${ROLE_ORDER.map((k) => `<button data-v="${k}" class="${k === role ? "on" : ""}" style="--c:${ROLE[k].col}">${ROLE[k].name}</button>`).join("")}</div><span class="hint">${esc(R0.hint)}</span></div>`;
   if (role === "player") html += `<div class="q"><label>How fast?</label>${seg("iSpeed", [["slow", "Slow"], ["normal", "Normal"], ["fast", "Fast"]], l.speed || "normal")}</div>`;
-  if (role === "friend") html += `<div class="q"><label for="iSay">What do they say?</label><textarea id="iSay" maxlength="300" placeholder="Hello! Have you seen my lost spools?">${esc(l.say || "")}</textarea><span class="hint">Players see this when they walk up close.</span></div>
-    <div class="q"><label>Do they move?</label>${seg("iBeh", [["stand", "Stand still"], ["wander", "Wander about"]], l.beh === "wander" ? "wander" : "stand")}</div>`;
+  if (role === "friend") html += friendHTML(l);
   if (role === "enemy") {
     const n = l.path ? l.path.length : 0;
     html += `<div class="q"><label>How does it move?</label>${seg("iBeh", [["guard", "Stand guard"], ["wander", "Wander"]], l.beh)}${seg("iBeh2", [["patrol", "Patrol a route"], ["chase", "Chase"]], l.beh)}</div>`;
@@ -621,12 +633,13 @@ function renderInspector() {
   const tc = $("iThumb").getContext("2d"); tc.drawImage(thumb(a, 56), 0, 0);
   for (const b of $("iRole").children) b.onclick = () => setRole(l, b.dataset.v);
   bindSeg("iSpeed", (v) => { snap(); l.speed = v; refresh(); });
-  const beh = (v) => { snap(); l.beh = v; if (v !== "patrol") setRouteMode(false); refresh(); if (v === "patrol" && !(l.path && l.path.length)) setRouteMode(true); };
+  const beh = (v) => { snap(); l.beh = v; if (v !== "patrol") setRouteMode(false); refresh(); if (v === "patrol" && !(l.path && l.path.length)) setRouteMode(true, "path"); };
   bindSeg("iBeh", beh); bindSeg("iBeh2", beh);
   if ($("iSay")) { $("iSay").onfocus = () => snap(); $("iSay").oninput = (e) => { l.say = e.target.value; redraw(); markDirty(); }; }
   if ($("iWinText")) { $("iWinText").onfocus = () => snap(); $("iWinText").oninput = (e) => { P.winText = e.target.value; markDirty(); }; }
   if (role === "goal") bindGoal(l);
-  if ($("iRoute")) $("iRoute").onclick = () => setRouteMode(!routeMode);
+  if (role === "friend") bindFriend(l);
+  if ($("iRoute")) $("iRoute").onclick = () => setRouteMode(!(routeMode && routeKey === "path"), "path");
   if ($("iClearRoute")) $("iClearRoute").onclick = () => { snap(); l.path = []; refresh(); syncRoute(); };
   if ($("iRange")) { $("iRange").onpointerdown = () => snap(); $("iRange").oninput = (e) => { l.range = +e.target.value; e.target.previousElementSibling.querySelector(".hint").textContent = l.range + " tiles"; redraw(); markDirty(); }; }
   if ($("iReach")) { $("iReach").onpointerdown = () => snap(); $("iReach").oninput = (e) => { l.reach = +e.target.value; e.target.previousElementSibling.querySelector(".hint").textContent = l.reach + (l.reach === 1 ? " tile wide" : " tiles wide"); redraw(); markDirty(); }; }
@@ -684,12 +697,14 @@ function lightInspector(l) {
 // appear (they wait, out of the game, until then) or disappear (a gate opens, a wall of rocks goes). l.fin false: it
 // doesn't finish the scene. l.msg: its message. l.show, l.hide: the ids of the pieces. l.goTo: "", "win" or a scene id.
 const pieceName = (o) => { const a = A.get(o.asset), role = roleOf(o), same = P.layers.filter((x) => x.asset === o.asset && roleOf(x) === role); return tr(pretty(a || {})) + (same.length > 1 ? " " + (same.indexOf(o) + 1) : ""); };
-function goalHTML(l) {
-  const fin = l.fin !== false, others = P.layers.filter((o) => o !== l && roleOf(o) !== "player");
-  const scenes = P.scenes ? P.scenes.filter((r) => r.id !== P.sceneId) : [];
-  const picks = (k) => !others.length ? `<span class="hint">${esc(tr("Add some pieces to this scene first."))}</span>` :
+function trigPicks(l, k) {
+  const others = P.layers.filter((o) => o !== l && roleOf(o) !== "player");
+  return !others.length ? `<span class="hint">${esc(tr("Add some pieces to this scene first."))}</span>` :
     `<div class="gpicks">${others.map((o) => { const r = roleOf(o), on = (l[k] || []).includes(o.id), off = (l[k === "show" ? "hide" : "show"] || []).includes(o.id);
       return `<label class="gpick${on ? " on" : ""}${off ? " dim" : ""}"><input type="checkbox" data-k="${k}" data-id="${esc(o.id)}" ${on ? "checked" : ""} ${off ? "disabled" : ""}><span class="dot" style="background:${ROLE[r].col}"></span>${esc(pieceName(o))}<i>${esc(tr(ROLE[r].name))}</i></label>`; }).join("")}</div>`;
+}
+function goalHTML(l) {
+  const fin = l.fin !== false, scenes = P.scenes ? P.scenes.filter((r) => r.id !== P.sceneId) : [], picks = (k) => trigPicks(l, k);
   let h = `<div class="q gtrig"><label>When the player gets here…</label><span class="hint">Tick everything it should do. A goal can do several things at once.</span>
     <label class="gopt"><input type="checkbox" id="gtFin" ${fin ? "checked" : ""}> Finish this scene</label>`;
   if (fin) h += `<div class="gsub"><label for="gtTo">Then</label><select id="gtTo" class="sel"><option value="">${esc(tr("What “How this scene ends” says"))}</option><option value="win" ${l.goTo === "win" ? "selected" : ""}>${esc(tr("Win the game"))}</option>${scenes.map((r) => `<option value="${esc(r.id)}" ${l.goTo === r.id ? "selected" : ""}>${esc(tr("Go to {name}", { name: sceneName(r) }))}</option>`).join("")}</select>
@@ -703,9 +718,57 @@ function goalHTML(l) {
   if (l.hide) h += `<div class="gsub"><span class="hint">Ticked pieces vanish when the player gets here: open a gate, clear a path, chase the enemies away.</span>${picks("hide")}</div>`;
   return h + `</div>`;
 }
-function bindGoal(l) {
+// A friend: their words (one speech bubble a line; Space shows the next), how they move (stand, wander, walk a route),
+// whether they stand in the way, whether they want everything collected first, and what happens once the player has
+// heard them: walk to a new spot (l.walk), follow the player, leave, say something new (l.afterSay), and the goal's
+// own triggers (a message, pieces appearing or disappearing, finishing the scene: l.fin true for a friend).
+function friendHTML(l) {
+  const beh = l.beh === "wander" || l.beh === "patrol" ? l.beh : "stand", n = l.path ? l.path.length : 0, wn = l.walk ? l.walk.length : 0, moves = !!l.then;
+  const scenes = P.scenes ? P.scenes.filter((r) => r.id !== P.sceneId) : [], drawing = (k) => routeMode && routeKey === k;
+  let h = `<div class="q"><label for="iSay">What do they say?</label><textarea id="iSay" maxlength="1200" rows="4" placeholder="${esc(tr("Hello! Have you seen my lost spools?\nThe Storyvores took them.\nPlease bring them back!"))}">${esc(l.say || "")}</textarea><span class="hint">Each line is a new speech bubble. Players press Space (or tap) to hear the next one.</span></div>
+    <div class="q"><label>How do they move?</label>${seg("iBeh", [["stand", "Stand still"], ["wander", "Wander about"], ["patrol", "Walk a route"]], beh)}`;
+  if (beh === "patrol") h += `<div class="row" style="margin-top:6px"><button class="btn ${drawing("path") ? "" : "primary"}" id="iRoute">${drawing("path") ? tr("Drawing… click the map") : n ? tr("Add more stops") : tr("Draw their route")}</button>${n ? `<button class="btn" id="iClearRoute">${esc(tr("Clear route"))}</button>` : ""}</div><span class="hint">${n ? esc(tr("They stroll there and back, and stop to chat when the player comes close.")) : esc(tr("Click the map to add stops."))}</span>`;
+  h += `</div><div class="q"><label><input type="checkbox" id="iBlock" ${l.block ? "checked" : ""}> Stands in the way</label><span class="hint">Players can't walk through them. With “Walk to a new spot” below, they step aside once you've talked: a gatekeeper.</span></div>
+    <div class="q"><label><input type="checkbox" id="iNeed" ${l.need ? "checked" : ""}> Wants everything collected first</label>`;
+  if (l.need) h += `<textarea id="iNeedSay" maxlength="300" placeholder="${esc(tr("Bring me all the spools and I'll help you."))}">${esc(l.needSay || "")}</textarea><span class="hint">What they say until the player has found everything in this scene. Then they say their words above.</span>`;
+  else h += `<span class="hint">A quest: they only help once the player has found everything to collect in this scene.</span>`;
+  h += `</div><div class="q gtrig ftrig"><label>After talking to them…</label><span class="hint">Once the player has heard their last bubble. Tick everything that should happen.</span>
+    <label class="gopt"><input type="checkbox" id="ftMove" ${moves ? "checked" : ""}> They move</label>`;
+  if (moves) {
+    h += `<div class="gsub">${seg("ftThen", [["walk", "Walk to a new spot"], ["follow", "Follow the player"], ["leave", "Leave"]], l.then)}`;
+    if (l.then === "walk") h += `<div class="row" style="margin-top:6px"><button class="btn ${drawing("walk") ? "" : "primary"}" id="iWalkRoute">${drawing("walk") ? tr("Drawing… click the map") : wn ? tr("Add more stops") : tr("Show where they go")}</button>${wn ? `<button class="btn" id="iWalkClear">${esc(tr("Clear stops"))}</button>` : ""}</div><span class="hint">${wn ? esc(tr("They walk past each stop and stay at the ⚑. Drag a stop to move it.")) : esc(tr("Click the map where they should walk to. Add stops to walk them round corners."))}</span>`;
+    if (l.then === "follow") h += `<span class="hint">They tag along behind the player, even into other scenes. A companion!</span>`;
+    if (l.then === "leave") h += `<span class="hint">They wave goodbye and vanish in a puff.</span>`;
+    h += `</div>`;
+  }
+  h += `<label class="gopt"><input type="checkbox" id="ftAfterOn" ${l.afterSay != null ? "checked" : ""}> They say something new</label>`;
+  if (l.afterSay != null) h += `<div class="gsub"><textarea id="ftAfter" maxlength="300" placeholder="${esc(tr("Thank you! The bridge is safe now."))}">${esc(l.afterSay)}</textarea><span class="hint">What they say whenever the player comes back.</span></div>`;
+  h += `<label class="gopt"><input type="checkbox" id="gtMsgOn" ${l.msg != null ? "checked" : ""}> Show a message</label>`;
+  if (l.msg != null) h += `<div class="gsub"><textarea id="gtMsg" maxlength="200" placeholder="${esc(tr("A secret path opens…"))}">${esc(l.msg)}</textarea></div>`;
+  h += `<label class="gopt"><input type="checkbox" id="gtShowOn" ${l.show ? "checked" : ""}> Make things appear</label>`;
+  if (l.show) h += `<div class="gsub"><span class="hint">Ticked pieces are hidden when the game starts and pop in once the player has talked to them: a reward, a portal, more to collect.</span>${trigPicks(l, "show")}</div>`;
+  h += `<label class="gopt"><input type="checkbox" id="gtHideOn" ${l.hide ? "checked" : ""}> Make things disappear</label>`;
+  if (l.hide) h += `<div class="gsub"><span class="hint">Ticked pieces vanish once the player has talked to them: a gate opens, the rocks roll away.</span>${trigPicks(l, "hide")}</div>`;
+  h += `<label class="gopt"><input type="checkbox" id="gtFin" ${l.fin === true ? "checked" : ""}> Finish this scene</label>`;
+  if (l.fin === true) h += `<div class="gsub"><label for="gtTo">Then</label><select id="gtTo" class="sel"><option value="">${esc(tr("What “How this scene ends” says"))}</option><option value="win" ${l.goTo === "win" ? "selected" : ""}>${esc(tr("Win the game"))}</option>${scenes.map((r) => `<option value="${esc(r.id)}" ${l.goTo === r.id ? "selected" : ""}>${esc(tr("Go to {name}", { name: sceneName(r) }))}</option>`).join("")}</select></div>`;
+  return h + `</div>`;
+}
+function bindFriend(l) {
   const on = (id, fn) => { const e = $(id); if (e) e.onchange = (ev) => { snap(); fn(ev.target); renderInspector(); redraw(); markDirty(); }; };
-  on("gtFin", (t) => { if (t.checked) delete l.fin; else l.fin = false; });
+  const text = (id, fn) => { const e = $(id); if (e) { e.onfocus = () => snap(); e.oninput = (ev) => { fn(ev.target.value); redraw(); markDirty(); }; } };
+  on("iBlock", (t) => { if (t.checked) l.block = true; else delete l.block; });
+  on("iNeed", (t) => { if (t.checked) l.need = true; else { delete l.need; } });
+  on("ftMove", (t) => { if (t.checked) { l.then = "walk"; if (!(l.walk && l.walk.length)) { routeMode = true; routeKey = "walk"; $("routebar").classList.add("on"); setTool("move"); syncRoute(); } } else { delete l.then; if (routeKey === "walk") setRouteMode(false); } });
+  on("ftAfterOn", (t) => { if (t.checked) l.afterSay = l.afterSay || ""; else delete l.afterSay; });
+  text("iNeedSay", (v) => { l.needSay = v; }); text("ftAfter", (v) => { l.afterSay = v; });
+  bindSeg("ftThen", (v) => { snap(); l.then = v; if (v !== "walk" && routeKey === "walk") setRouteMode(false); refresh(); if (v === "walk" && !(l.walk && l.walk.length)) setRouteMode(true, "walk"); });
+  if ($("iWalkRoute")) $("iWalkRoute").onclick = () => setRouteMode(!(routeMode && routeKey === "walk"), "walk");
+  if ($("iWalkClear")) $("iWalkClear").onclick = () => { snap(); l.walk = []; refresh(); syncRoute(); };
+  bindGoal(l, true);
+}
+function bindGoal(l, friend) {
+  const on = (id, fn) => { const e = $(id); if (e) e.onchange = (ev) => { snap(); fn(ev.target); renderInspector(); redraw(); markDirty(); }; };
+  on("gtFin", (t) => { if (friend) { if (t.checked) l.fin = true; else delete l.fin; } else if (t.checked) delete l.fin; else l.fin = false; });
   on("gtTo", (t) => { if (t.value) l.goTo = t.value; else delete l.goTo; });
   on("gtMsgOn", (t) => { if (t.checked) l.msg = l.msg || ""; else delete l.msg; });
   on("gtShowOn", (t) => { if (t.checked) l.show = l.show || []; else delete l.show; });
@@ -716,7 +779,7 @@ function bindGoal(l) {
   };
 }
 // which goals bring a piece in, or take it away
-const goalsFor = (o, k) => P.layers.filter((g) => roleOf(g) === "goal" && (g[k] || []).includes(o.id));
+const goalsFor = (o, k) => P.layers.filter((g) => (roleOf(g) === "goal" || roleOf(g) === "friend") && (g[k] || []).includes(o.id));
 
 // ---------- how a character moves: the game's own idle, walk, run, attack and defeat ----------
 const MOVE_NAMES = { idle: "Idle", walk: "Walk", run: "Run", attack: "Attack", defeat: "Defeat" };
@@ -803,7 +866,7 @@ function drawer(side, on) { document.body.classList.toggle(side === "l" ? "lOpen
 $("lOpen").onclick = () => drawer("l", !document.body.classList.contains("lOpen")); $("lClose").onclick = () => drawer("l", false);
 $("rOpen").onclick = () => drawer("r", !document.body.classList.contains("rOpen")); $("rClose").onclick = () => drawer("r", false);
 // ---------- tips ----------
-const TIPS = ["<b>Tip:</b> press <b>Play</b> often. Try it, change it, try it again.", "<b>Tip:</b> give a friend something to say. It's a great place to tell your story.", "<b>Tip:</b> a patrolling enemy walks there and back. Make players time their run.",
+const TIPS = ["<b>Tip:</b> press <b>Play</b> often. Try it, change it, try it again.", "<b>Tip:</b> give a friend something to say. It's a great place to tell your story.", "<b>Tip:</b> a friend who “Stands in the way” and then “Walks to a new spot” makes a gatekeeper.", "<b>Tip:</b> a friend can follow the player into the next scene. Try a companion!", "<b>Tip:</b> a patrolling enemy walks there and back. Make players time their run.",
   "<b>Tip:</b> paint water or cliffs to make the player go the long way round.", "<b>Tip:</b> the Void blocks the way, or can unweave the player (Tiles tab). Use it carefully!", "<b>Tip:</b> try Dusk or Night in the Tiles tab, with fireflies.", "<b>Tip:</b> click anything in your world to change what it is.",
   "<b>Tip:</b> make your own character in the Tools tab.", "<b>Tip:</b> swap seats with your partner every 10 minutes."];
 let tipI = 0; function nextTip() { $("tip").innerHTML = TIPS[tipI++ % TIPS.length]; } nextTip(); setInterval(nextTip, 14000);
