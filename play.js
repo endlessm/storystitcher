@@ -114,7 +114,7 @@
       if (o.edge && prev) { ax = Math.max(0, Math.min(W, ax)); ay = Math.max(0, Math.min(H, ay)); }
       [ax, ay] = clearSpot(ax, ay);
       player.x0 = ax; player.y0 = ay; if (prev && prev !== player) player.f0 = prev.flip;
-      doorArmed = false; blobs = []; splats = []; inkDrops = []; sparks = []; talking = null; msg = null; ending = null;
+      hook = null; doorArmed = false; blobs = []; splats = []; inkDrops = []; sparks = []; talking = null; msg = null; ending = null;
       resetRun(); if (prev && o.edge) player.flip = prev.flip;
     }
     // Leave this scene for scene `to`, with one of the transitions: fade, circle (closing on the player) or slide.
@@ -163,6 +163,130 @@
     function reach(g) {
       const c = here(); for (const k of g.show || []) if (c.cast[k]) bring(c.cast[k]); for (const k of g.hide || []) if (c.cast[k]) take(c.cast[k]);
       if (g.msg) say(g.msg, 3.2);
+    }
+    // ---------- abilities: nothing is a given ----------
+    // A game says which abilities its player starts with (pkg.abilities); games made before had Repel. Power-ups add
+    // more as they are found, for the rest of the game. "longer" is Threadbare's Longer Thread for the grappling hook.
+    const ABIL0 = Array.isArray(pkg.abilities) ? pkg.abilities.slice() : ["repel"];
+    let abil = {};
+    function resetAbil() { abil = {}; for (const k of ABIL0) abil[k] = true; }
+    const GIFT = { repel: [T("You can Repel now! Press Space to blow enemies away.", "¡Ya puedes Repeler! Pulsa Espacio para apartar a los enemigos.")],
+      grapple: [T("You got the Grappling Hook! Aim, then press X (or click a hook point) to throw your thread.", "¡Tienes el Gancho! Apunta y pulsa X (o haz clic en un punto de enganche) para lanzar tu hilo.")],
+      longer: [T("Longer Thread! Your grappling hook reaches twice as far.", "¡Hilo más largo! Tu gancho llega el doble de lejos.")] };
+    function powerUp(p) {
+      p.hidden = true; const k = p.give || "grapple"; abil[k] = true; if (k === "longer") abil.grapple = true; /* a longer thread comes with the hook */
+      for (let j = 0; j < 22; j++) sparks.push({ x: p.x, y: p.y - 24, vx: (R() - 0.5) * 320, vy: -R() * 300 - 60, life: 0.7 + R() * 0.5, c: ["#ffe27a", "#fffbd8", "#e76161", "#63c9c9"][j % 4] });
+      say(p.msg || (GIFT[k] || GIFT.grapple)[0], 4);
+    }
+    // ---------- the grappling hook: Threadbare's PlayerHook ----------
+    // Aim with the mouse, or the way the player last walked; X (or a click on a hook point) throws the thread. It reaches
+    // 200 px (400 with the Longer Thread). What it hits: a pin pulls the player to it, over water and the Void; a
+    // collectible or power-up is pulled to the player; a needle is a connection: the thread goes through it and the
+    // player aims again from there, and the next pull follows the whole thread. A wall or nothing: the thread comes back.
+    // Walking more than 250 px (450) from the thread's first point snaps it. While aiming, the arrow is solid and the hook
+    // point bounces when a throw would catch it.
+    const HOOK_IMG = (src) => { const i = new Image(); i.src = src; return i; };
+    const IMG_STRING = HOOK_IMG("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAQCAYAAAB3AH1ZAAAAAXNSR0IArs4c6QAAAHpJREFUSIljYBgFo2CkA8bMrKz/yALTp01jJMUASvWzfGIpRzOQ4T8DAwPDpI4zRBqBrg7iIHRzcQHG6LyH/7FJ8P3pJMERmCCvwoQoR+B0AMwRDAykhAamIxgY8IcGy9JJ8kTEWRaGI4mL61MMDAyIaCVd/ygYBXQAAJprKwkonsdhAAAAAElFTkSuQmCC"), IMG_AIM = HOOK_IMG("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IB2cksfwAAAARnQU1BAACxjwv8YQUAAAAgY0hSTQAAeiYAAICEAAD6AAAAgOgAAHUwAADqYAAAOpgAABdwnLpRPAAAAAZiS0dEAAAAAAAA+UO7fwAAAAlwSFlzAAALEwAACxMBAJqcGAAAAAd0SU1FB+oEDg4mNfGnKboAAAFnSURBVFjD7ZWhbsMwEEDvIlWFJVFRVUWVQgvGxrYf2A8MDgwPV0NT8fBA4H6gP7CxsYEGThqoGlKNDE4FHTrLu/jsi111JCdZitzcvZezawP00cc/B8Ym3l3dHuj5cfWEJxOwwTxiRDAWvtxvzPxiMI2WwFR4qgQeA54igbHwKi/N883XR7QEpsJTJTLph/Fk3oIvBlMnnKQIbMvaddQdGE/mh+uz8xZ8Nhqadz6/f8wzn7dzAACe399gt12jqgPSl0twl0yXTohLQEB7PV1waZ7ybPGgAFneX14AAEBRN3+KSHAuQe9TPtVzdUHswMPLqxe+3G/M8ElQHdUm5IZk7oL7DiGfAN+MYgdC8KJuzHBJUR7V6XQOSPDZaAhVXhooRVE3UOVla8NpJDLtpRFaU75ntJHFwnfbNdJIkUDpIOJt43DfASbluvKCf0MNnM9LuZ3ughBEc4lpclFbSAM/Rm4ffZw8fgFlDexeEJ9fUAAAAABJRU5ErkJggg=="), IMG_MARK = HOOK_IMG("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IB2cksfwAAAARnQU1BAACxjwv8YQUAAAAgY0hSTQAAeiYAAICEAAD6AAAAgOgAAHUwAADqYAAAOpgAABdwnLpRPAAAAAZiS0dEAAAAAAAA+UO7fwAAAAlwSFlzAAALEwAACxMBAJqcGAAAAAd0SU1FB+oEDg4mDzer8AgAAAE/SURBVFjD7ZUxjsJADEVnIq0oaaJtQAghUcIZ4AJcgoKaGlEhamqKXIILwBmgRFqh1W6DaChXW0DlaGRsjz0UUORXk2T8/7OHBOcqVXqxPPfgs9m/hdfnn73XmlpqvcbAAmGt9ZLBfDhwzjm32O5UECm1GWcGBnjNdUiF43V0AmCC6WPdSJ3jazwFrzk/DiJljxng1GuU6yLvsgEQPr4cy3vtw+9zAGG4ZGrZjwGymFmRd8vOuRBqUlDD7RcBwnA8fsqUOqZwLUFkls8mBcGFa5VR5wPnFv6gQLOPFtl5eB8E9eBn+hCBYQwiFk49i/4XTEeT8m1Y/n8/jPfr+vdQ06nXxPDVZu3VAFaI1HARQAOhGbsUHgWwQKSEqwA0EKnhagAOgnsTtOEmAAkiNdwMgCGwrOFJABRISnClSm+jO1Tp0jV8MBhBAAAAAElFTkSuQmCC");
+    let hook = null, aimMouse = null, aimDir = [1, 0], strPat = null;
+    const reachOf = () => (abil.longer ? 400 : 200), snapOf = () => (abil.longer ? 450 : 250), PULL = 1000;
+    const handOf = () => [player.x, player.y - 26];
+    function anchorOf(s) { const f = frameOf(s), h = f ? f[5] * (s.sc || 1) : 40; return [s.x, s.y - (s.role === "scenery" ? h * 0.72 : Math.min(26, h * 0.5))]; }
+    const hookables = () => S.filter((s) => !s.hidden && !s.gone && !s.away && !s.left && (s.role === "item" || s.role === "powerup" || (s.role === "scenery" && s.hook)) && !(hook && hook.links.includes(s)));
+    // a wall for the thread: cliffs, Loom walls, painted walls and solid pieces; water, the Void and fences let it over
+    const hooked = (b) => hook && (b.s === hook.target || hook.links.includes(b.s)); /* what the thread is tied to never blocks it */
+    function wallAt(x, y, skip) {
+      const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL); if (cx < 0 || cy < 0 || cx >= G.cols || cy >= G.rows) return true;
+      const i = cy * G.cols + cx, v = +G.cells[i] || 0, k = G.kind ? G.kind[i] : "c";
+      if (v === 1 && k !== "w" && k !== "f") return true;
+      return solids.some((b) => b.s !== skip && !hooked(b) && x > b.x0 && x < b.x1 && y > b.y0 - 40 && y < b.y1);
+    }
+    function rayWall(o, a, len, skip) { const c = Math.cos(a), sn = Math.sin(a); for (let d = 12; d <= len; d += 6) { const x = o[0] + c * d, y = o[1] + sn * d; if (wallAt(x, y, skip)) return [x, y]; } return null; }
+    const clearTo = (o, p, s) => { const d = Math.hypot(p[0] - o[0], p[1] - o[1]); return d <= reachOf() && !rayWall(o, Math.atan2(p[1] - o[1], p[0] - o[0]), d - 14, s); };
+    const aimFrom = () => (hook && hook.mode === "link" ? anchorOf(hook.links[hook.links.length - 1]) : handOf());
+    function aimAngle(o) { if (aimMouse) return Math.atan2(aimMouse[1] - o[1], aimMouse[0] - o[0]); return Math.atan2(aimDir[1], aimDir[0]); }
+    // what a throw would catch: the hook point nearest the aim, within reach, in sight, within about 20 degrees
+    function pointing() {
+      const o = aimFrom(), a = aimAngle(o); let best = null, bs = 1e9;
+      for (const s of hookables()) { const p = anchorOf(s), d = Math.hypot(p[0] - o[0], p[1] - o[1]); if (d > reachOf() || d < 8) continue;
+        let da = Math.abs(Math.atan2(p[1] - o[1], p[0] - o[0]) - a); if (da > Math.PI) da = TAU - da; if (da > 0.36) continue;
+        const sc = da * 300 + d * 0.15; if (sc < bs && clearTo(o, p, s)) { bs = sc; best = s; } }
+      return best;
+    }
+    // a hook point under a click (its picture or its anchor)
+    function hookAt(wx, wy) {
+      let best = null, bd = 60; for (const s of hookables()) { const p = anchorOf(s), d = Math.min(Math.hypot(wx - p[0], wy - p[1]), Math.hypot(wx - s.x, wy - (s.y - 20))); if (d < bd && clearTo(aimFrom(), p, s)) { bd = d; best = s; } }
+      return best;
+    }
+    function throwHook(at) {
+      if (!abil.grapple || !player || state !== "run" || (hook && hook.mode !== "link")) return;
+      const o = aimFrom(), t = at || pointing();
+      hook = hook || { links: [] };
+      if (t) {
+        if (t.hook === 2) { hook.links.push(t); hook.mode = "link"; hook.flash = time; return; } /* through a needle: aim again from it */
+        hook.target = t; hook.mode = "pull"; hook.weight = t.role === "scenery" ? 1 : 0; hook.flash = time; hook.last = handOf(); return;
+      }
+      const a = aimAngle(o), L = reachOf(), w = rayWall(o, a, L);
+      hook.mode = "back"; hook.tip = w || [o[0] + Math.cos(a) * L, o[1] + Math.sin(a) * L]; hook.fail = true;
+    }
+    function shatter() { if (!hook) return; const pts = hookPoints(); for (let k = 0; k + 1 < pts.length; k++) for (let j = 0; j < 6; j++) { const u = R(), x = pts[k][0] + (pts[k + 1][0] - pts[k][0]) * u, y = pts[k][1] + (pts[k + 1][1] - pts[k][1]) * u; sparks.push({ x, y, vx: (R() - 0.5) * 120, vy: (R() - 0.5) * 120, life: 0.35 + R() * 0.3, c: k % 2 ? "#fff36b" : "#5b6fd6" }); } hook = null; }
+    function hookPoints() {
+      if (!hook || !player) return []; const pts = [handOf(), ...hook.links.map(anchorOf)];
+      if (hook.mode === "pull" && hook.target) pts.push(anchorOf(hook.target)); else if (hook.mode === "back" && hook.tip) pts.push(hook.tip);
+      return pts;
+    }
+    // where the player can go while pulled: over water and the Void, but not through walls, fences or solid pieces
+    function pullBlocked(x, y) {
+      for (const [px, py] of [[x - FOOT, y], [x + FOOT, y], [x, y - 6], [x, y + 2]]) {
+        const cx = Math.floor(px / CELL), cy = Math.floor(py / CELL); if (cx < 0 || cy < 0 || cx >= G.cols || cy >= G.rows) return true;
+        const i = cy * G.cols + cx, v = +G.cells[i] || 0, k = G.kind ? G.kind[i] : "c";
+        if (v === 1 && k !== "w" && !fineOpen(i, px, py, cx, cy)) return true;
+        if (solids.some((b) => !hooked(b) && px > b.x0 && px < b.x1 && py > b.y0 && py < b.y1)) return true;
+      }
+      return false;
+    }
+    // Returns true while the hook is pulling the player (it moves them, not the keys).
+    function hookStep(dt) {
+      if (!hook) return false;
+      if (hook.target && (hook.target.hidden || hook.target.left)) { hook = null; return false; } /* collected on the way */
+      const hand = handOf();
+      if (hook.mode === "back") { /* a miss: the thread comes back quickly, never slower than the player walks, then it's gone */
+        const prev = hook.links.length ? anchorOf(hook.links[hook.links.length - 1]) : hand, d = Math.hypot(prev[0] - hook.tip[0], prev[1] - hook.tip[1]);
+        if (d < 10) { hook = null; return false; }
+        const v = Math.min(d, Math.max(10 * d, 210 * (SPEED[player.speed] || 1) + 300) * dt); hook.tip = [hook.tip[0] + (prev[0] - hook.tip[0]) / d * v, hook.tip[1] + (prev[1] - hook.tip[1]) / d * v];
+        return false;
+      }
+      if (hook.mode === "link") { const p = anchorOf(hook.links[0]); if (Math.hypot(p[0] - hand[0], p[1] - hand[1]) > snapOf()) shatter(); return false; }
+      if (hook.mode !== "pull") return false;
+      const pts = hookPoints();
+      if (hook.weight === 1) { /* the player flies along the thread, point by point */
+        const t = pts[1], dx = t[0] - hand[0], dy = t[1] - hand[1], d = Math.hypot(dx, dy);
+        if (d < 10) { if (hook.links.length) { hook.links.shift(); return true; } return endPull(); }
+        const v = Math.min(d, PULL * dt), nx = player.x + dx / d * v, ny = player.y + dy / d * v;
+        if (pullBlocked(nx, ny)) { if (!pullBlocked(nx, player.y)) player.x = nx; else if (!pullBlocked(player.x, ny)) player.y = ny; else { shatter(); landSafely(); return false; } }
+        else { player.x = nx; player.y = ny; }
+        if (Math.abs(dx) > 1) player.flip = dx < 0 ? !player.f0faceLeft : player.f0faceLeft;
+        return true;
+      }
+      /* the thing hooked flies to the player, along the thread the other way */
+      const tg = hook.target, from = pts[pts.length - 1], to = pts[pts.length - 2], dx = to[0] - from[0], dy = to[1] - from[1], d = Math.hypot(dx, dy);
+      if (d < 10) { if (hook.links.length) { hook.links.pop(); return false; } tg.x = player.x; tg.y = player.y + 4; hook = null; return false; }
+      const v = Math.min(d, PULL * dt); tg.x += dx / d * v; tg.y += dy / d * v; return false;
+    }
+    function endPull() { hook = null; landSafely(); return false; }
+    function landSafely() { if (player && (blocked(player.x, player.y) || cellAt(player.x, player.y) === 2 && G.vw === 0)) { [player.x, player.y] = clearSpot(player.x, player.y); } } /* never left standing in water or a wall */
+    function drawHook() {
+      if (!player || !abil.grapple) return;
+      const pts = hookPoints();
+      if (pts.length > 1 && IMG_STRING.complete && IMG_STRING.naturalWidth) {
+        strPat = strPat || ctx.createPattern(IMG_STRING, "repeat-x");
+        for (let k = 0; k + 1 < pts.length; k++) { const [x0, y0] = pts[k], [x1, y1] = pts[k + 1], L = Math.hypot(x1 - x0, y1 - y0); if (L < 1) continue;
+          ctx.save(); ctx.translate(x0, y0); ctx.rotate(Math.atan2(y1 - y0, x1 - x0)); ctx.translate(0, -8); ctx.fillStyle = strPat; ctx.fillRect(0, 0, L, 16); ctx.restore(); }
+        if (hook && hook.flash && time - hook.flash < 0.3) { const p = pts[pts.length - 1]; ctx.save(); ctx.globalAlpha = 1 - (time - hook.flash) / 0.3; ctx.strokeStyle = "#fff36b"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p[0], p[1], 10 + 30 * (time - hook.flash), 0, TAU); ctx.stroke(); ctx.restore(); }
+      }
+      if (state !== "run" || (hook && hook.mode !== "link")) return;
+      const o = aimFrom(), t = pointing(), a = t ? Math.atan2(anchorOf(t)[1] - o[1], anchorOf(t)[0] - o[0]) : aimAngle(o);
+      if (IMG_AIM.complete && IMG_AIM.naturalWidth) { ctx.save(); ctx.globalAlpha = t ? 1 : 0.45; ctx.translate(o[0] + Math.cos(a) * 51, o[1] + Math.sin(a) * 51); ctx.rotate(a + Math.PI / 2); ctx.drawImage(IMG_AIM, -16, -16, 32, 32); ctx.restore(); }
+      if (t && IMG_MARK.complete && IMG_MARK.naturalWidth) { const p = anchorOf(t), b = Math.abs(Math.sin(time * 6)) * 8; ctx.drawImage(IMG_MARK, p[0] - 16, p[1] - 52 - b, 32, 32); }
     }
     // ---------- friends ----------
     // A friend's words are bubbles, one after another (Space, or a tap, shows the next). Hearing the last one is the
@@ -231,7 +355,7 @@
     // opts.start: the editor plays from the scene being worked on; everything else starts at the first scene.
     const START = Math.max(0, Math.min(SCENES.length - 1, opts.start || 0));
     function restart() {
-      SS = []; visited = new Set([START]); si = START; tr = null; ending = null;
+      SS = []; visited = new Set([START]); si = START; tr = null; ending = null; hook = null; resetAbil();
       let prev = null; for (let j = START; j >= 0 && !prev; j--) prev = castOf(j, null).player; /* a scene with no player of its own borrows one */
       useScene(START, prev); if (player) { player.x0 = player.sx; player.y0 = player.sy; }
       blobs = []; resetRun(); got = 0; tries = 0; sparks = []; introT = START ? { title: sceneName(SC.name), by: pkg.title || "", text: SC.story || "", go: T("Press an arrow key to start", "Pulsa una flecha para empezar") } : gameIntro(); state = attract ? "run" : "intro"; msg = null; wonAt = 0;
@@ -243,8 +367,9 @@
       const k = KEY[e.key.toLowerCase()];
       if (k) { keys[k] = down; e.preventDefault(); if (down && state === "intro") state = "run"; }
       if (e.key === "Shift") keys.run = down; /* hold Shift to run, as in the game */
-      if ((e.key === " " || e.key.toLowerCase() === "x" || e.key.toLowerCase() === "e") && state === "run") { /* Space repels, or talks to the friend beside the player */
-        if (down && !e.repeat && talking && chatting(talking)) talkPress = true; else if (e.key.toLowerCase() !== "e") keys.act = down;
+      if (e.key.toLowerCase() === "x" && state === "run") { if (down && !e.repeat) throwHook(); e.preventDefault(); return; } /* X throws the grappling hook, as in Threadbare */
+      if ((e.key === " " || e.key.toLowerCase() === "z" || e.key.toLowerCase() === "e") && state === "run") { /* Space talks to the friend beside the player, or repels; Z repels */
+        if (down && !e.repeat && e.key.toLowerCase() !== "z" && talking && chatting(talking)) talkPress = true; else if (e.key.toLowerCase() !== "e") keys.act = down && !!abil.repel;
         e.preventDefault(); return; }
       if (down && (e.key === " " || e.key === "Enter")) { if (state === "intro") { state = "run"; e.preventDefault(); } else if (state === "won") { restart(); e.preventDefault(); } }
       if (down && e.key.toLowerCase() === "r" && state === "won") restart();
@@ -256,11 +381,13 @@
     if (!attract) {
       canvas.addEventListener("pointerdown", (e) => {
         if (state === "intro") state = "run"; else if (state === "won") restart();
-        else if (state === "run" && player) { const r = canvas.getBoundingClientRect(), [wx, wy] = toWorld(e.clientX - r.left, e.clientY - r.top); if (Math.hypot(wx - player.x, wy - (player.y - 30)) < 50) { tapAct = true; return; } } /* tap the player to repel */
+        else if (state === "run" && player) { const r = canvas.getBoundingClientRect(), [wx, wy] = toWorld(e.clientX - r.left, e.clientY - r.top);
+          if (abil.grapple) { const t = hookAt(wx, wy); if (t) { aimMouse = [wx, wy]; throwHook(t); return; } } /* click or tap a hook point to throw at it */
+          if (Math.hypot(wx - player.x, wy - (player.y - 30)) < 50) { tapAct = true; return; } } /* tap the player to repel (or talk) */
         pointer = e;
       });
-      canvas.addEventListener("pointermove", (e) => { if (pointer) pointer = e; });
-      const up = () => { pointer = null; }; canvas.addEventListener("pointerup", up); canvas.addEventListener("pointerleave", up);
+      canvas.addEventListener("pointermove", (e) => { if (pointer) pointer = e; if (e.pointerType === "mouse") { const r = canvas.getBoundingClientRect(); aimMouse = toWorld(e.clientX - r.left, e.clientY - r.top); } }); /* the mouse aims, as in Threadbare */
+      const up = () => { pointer = null; }; canvas.addEventListener("pointerup", up); canvas.addEventListener("pointerleave", () => { up(); aimMouse = null; });
     }
     // ---------- movement ----------
     function moveTo(s, nx, ny, solidCheck = true) {
@@ -281,10 +408,11 @@
       if (state === "trans") { tr.t += dt; if (!tr.swapped && tr.t >= tr.half) swap(); if (tr.t >= tr.dur) { tr = null; afterArrive(); } return; }
       if (state === "won" || state === "intro") { if (state === "intro" && attract) state = "run"; animateIdle(dt); return; }
       // the player
-      if (player && !attract) {
+      if (player && !attract && hookStep(dt)) { pose(player, "run"); player.moving = true; } /* pulled along the thread */
+      else if (player && !attract) {
         let ix = (keys.r ? 1 : 0) - (keys.l ? 1 : 0), iy = (keys.d ? 1 : 0) - (keys.u ? 1 : 0);
         if (pointer && !ix && !iy) { const r = canvas.getBoundingClientRect(), [wx, wy] = toWorld(pointer.clientX - r.left, pointer.clientY - r.top), dx = wx - player.x, dy = wy - player.y; if (Math.hypot(dx, dy) > 12) { ix = dx; iy = dy; } }
-        const n = Math.hypot(ix, iy), running = !!keys.run;
+        const n = Math.hypot(ix, iy), running = !!keys.run; if (n && (keys.l || keys.r || keys.u || keys.d)) aimDir = [ix / n, iy / n];
         if (n) { const v = 210 * (SPEED[player.speed] || 1) * (running ? RUN : 1) * dt; moveTo(player, player.x + (ix / n) * v, player.y + (iy / n) * v); if (ix) player.flip = ix < 0 ? !player.f0faceLeft : player.f0faceLeft; player.moving = true; pose(player, running ? "run" : "walk"); }
         else { player.moving = false; pose(player, "idle"); }
         // walking off an edge that leads to another scene
@@ -294,6 +422,7 @@
         // press skips the wind-up; holding it repels again and again. A StoryWeaver swings its needle as it does.
         const rep = anOf(player, "attack");
         if (tapAct && talking && chatting(talking)) { tapAct = false; talkPress = true; } /* a tap talks to a friend, as Space does */
+        if (!abil.repel) tapAct = false;
         if (keys.act || tapAct) {
           if (player.repT == null) { player.repT = 0.3; player.hit = false; player.repN = (player.repN || 0) + 1; if (rep) act(player, "attack", rep.s0 || 0.3); }
           else if (player.repT >= 0.6) { player.repT = 0; player.hit = false; player.repN = (player.repN || 0) + 1; if (rep) act(player, "attack", 0); }
@@ -338,6 +467,7 @@
       // friends talk when the player comes close; Space shows their next words; the last words set off what happens after
       if (talkFriends()) return;
       // collectibles
+      for (const p of S) if (p.role === "powerup" && !p.hidden && Math.hypot(player.x - p.x, player.y - (p.y - 10)) < 42) powerUp(p);
       for (const it of items) if (!it.hidden && Math.hypot(player.x - it.x, player.y - (it.y - 10)) < 42) {
         it.hidden = true; got++; for (let k = 0; k < 14; k++) sparks.push({ x: it.x, y: it.y - 20, vx: (R() - 0.5) * 240, vy: -R() * 260 - 60, life: 0.6 + R() * 0.4, c: k % 2 ? "#e5d550" : "#fffbd8" });
         const total = itemTotal(); if (got >= total && win === "collect") return finishScene(); say(got >= total ? T("You found them all!", "¡Los encontraste todos!") : T(`Found ${got} of ${total}`, `Encontraste ${got} de ${total}`), 1.6);
@@ -371,7 +501,7 @@
     function animateIdle() { }
     // Caught: the enemy strikes and the player falls (where the game has those pictures), then everyone goes back to the start.
     function caught(text, by) {
-      tries++; shake = 0.35; say(text, 2.2); keys = {}; let wait = 0; for (const b of blobs) burst(b); blobs = [];
+      if (hook) shatter(); tries++; shake = 0.35; say(text, 2.2); keys = {}; let wait = 0; for (const b of blobs) burst(b); blobs = [];
       if (player) { player.moving = false; if (act(player, "defeat")) wait = lenOf(anOf(player, "defeat")) + 0.35; }
       if (by) { by.moving = false; faceTo(by, player ? player.x : by.x); if (act(by, "attack")) wait = Math.max(wait, lenOf(anOf(by, "attack")) + 0.2); }
       if (wait) { state = "caught"; caughtUntil = time + wait; } else resetRun();
@@ -542,7 +672,7 @@
         put(INK.blob[Math.floor(b.t * 10 * (b.rep ? 2 : 1)) % 6], b.tint, b.x, b.y, Math.atan2(b.vy, b.vx), 1, a); }
       for (const p of splats) put(INK.splat[Math.min(7, Math.floor(p.t * 10))], p.tint, p.x, p.y, 0, 1, 1);
     }
-    function won() { state = "won"; wonAt = time; keys = {}; if (player) { player.moving = false; pose(player, "idle"); } if (opts.onWin) opts.onWin(); for (let k = 0; k < 60; k++) sparks.push({ x: player.x, y: player.y - 30, vx: (R() - 0.5) * 520, vy: -R() * 520 - 80, life: 1 + R() * 0.8, c: ["#e5d550", "#e76161", "#63c9c9", "#87d979", "#ce8ce8"][k % 5] }); }
+    function won() { hook = null; state = "won"; wonAt = time; keys = {}; if (player) { player.moving = false; pose(player, "idle"); } if (opts.onWin) opts.onWin(); for (let k = 0; k < 60; k++) sparks.push({ x: player.x, y: player.y - 30, vx: (R() - 0.5) * 520, vy: -R() * 520 - 80, life: 1 + R() * 0.8, c: ["#e5d550", "#e76161", "#63c9c9", "#87d979", "#ce8ce8"][k % 5] }); }
     // ---------- drawing ----------
     let view = { z: 1, ox: 0, oy: 0 }, dpr = 1;
     function resize() {
@@ -584,8 +714,10 @@
       if (!attract && SC.exits) edgeMarks();
       /* the catch zone is shown in the editor only; in play the enemy is just itself */
       for (const it of items) if (!it.hidden) { ctx.save(); ctx.globalAlpha = 0.35 + 0.2 * Math.sin(time * 4 + it.i); ctx.fillStyle = "#fffbd8"; ctx.beginPath(); ctx.ellipse(it.x, it.y, 22, 8, 0, 0, TAU); ctx.fill(); ctx.restore(); }
+      for (const p of S) if (p.role === "powerup" && !p.hidden && !p.away) { const q = 0.5 + 0.5 * Math.sin(time * 3 + p.i); ctx.save(); ctx.globalAlpha = 0.3 + 0.3 * q; ctx.fillStyle = "#ffe27a"; ctx.beginPath(); ctx.ellipse(p.x, p.y, 26 + 6 * q, 9 + 2 * q, 0, 0, TAU); ctx.fill(); ctx.restore(); }
       if (!attract) drawSight();
       for (const s of vis) drawSprite(s);
+      if (!attract) drawHook();
       if (!attract) drawMarks();
       drawBlow();
       drawInk();
@@ -719,7 +851,7 @@
         ctx.fillStyle = "#485884"; ctx.font = font(15, 600); ctx.fillText(I.by, cw / 2, y + 70 * dpr);
         ctx.fillStyle = "#161c2e"; ctx.font = font(17, 600); lines.forEach((l, i) => ctx.fillText(l, cw / 2, y + 100 * dpr + i * 24 * dpr));
         ctx.fillStyle = "#924159"; ctx.font = font(18); ctx.fillText(player ? I.go : T("This game needs a player", "Este juego necesita un jugador"), cw / 2, y + h - 30 * dpr);
-        if (player) { ctx.fillStyle = "#485884"; ctx.font = font(14, 600); ctx.fillText(T("Arrows or WASD to move · hold Shift to run · Space to talk or repel", "Flechas o WASD para moverte · Mayús para correr · Espacio para hablar o repeler"), cw / 2, y + h - 58 * dpr); }
+        if (player) { ctx.fillStyle = "#485884"; ctx.font = font(14, 600); ctx.fillText([T("Arrows or WASD to move", "Flechas o WASD para moverte"), T("hold Shift to run", "Mayús para correr"), abil.repel ? T("Space to talk or repel", "Espacio para hablar o repeler") : T("Space to talk", "Espacio para hablar"), abil.grapple ? T("X to throw your thread", "X para lanzar tu hilo") : ""].filter(Boolean).join(" · "), cw / 2, y + h - 58 * dpr); }
       }
       if (state === "won") {
         const w = Math.min(cw - 40 * dpr, 560 * dpr); ctx.font = font(18, 600); const lines = wrapText(ctx, pkg.winText || T("You made it!", "¡Lo lograste!"), w - 60 * dpr), h = (160 + lines.length * 26) * dpr, x = (cw - w) / 2, y = (ch - h) / 2;
@@ -742,7 +874,7 @@
     raf = requestAnimationFrame(tick);
     return {
       stop() { alive = false; cancelAnimationFrame(raf); removeEventListener("keydown", kd); removeEventListener("keyup", ku); },
-      pause(v) { paused = v; }, restart, get state() { return state; }, get player() { return player; }, get scene() { return si; }, get cast() { return S; }, draw,
+      pause(v) { paused = v; }, restart, get state() { return state; }, get player() { return player; }, get scene() { return si; }, get cast() { return S; }, get abilities() { return abil; }, get hook() { return hook; }, draw,
     };
   }
   global.TBPlay = { create, load };

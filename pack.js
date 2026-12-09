@@ -3,7 +3,7 @@
 (function (global) {
   "use strict";
   const CELL = 64;
-  const ROLES = ["player", "friend", "enemy", "goal", "door", "item", "scenery"];
+  const ROLES = ["player", "friend", "enemy", "goal", "door", "item", "powerup", "scenery"];
   // Which pieces stop the player by default: buildings, trees, rocks, fences and the like.
   const SOLID = /house|cottage|inn|temple|tower|loom|tree|rock|stone|barrel|crate|sign|well|wall|fence|bush/i;
   // The InkDrinkers' own colours, and the game's three ink colours (magenta, cyan and yellow, from its ink combat).
@@ -107,6 +107,8 @@
             }
           } else { const w = walkOf(a); if (w) s.aw = animOf(w); }
         }
+        if (role === "scenery") { const hk = l.hook == null ? defaultHook(a) : +l.hook || 0; if (hk) s.hook = hk; } /* a grapple point: 1 pulls the player to it, 2 threads through (Threadbare's pins and needles) */
+        if (role === "powerup") { s.give = ["repel", "grapple", "longer"].includes(l.give) ? l.give : "grapple"; if (l.msg) s.msg = String(l.msg).slice(0, 200); }
         if (role === "scenery") { s.solid = l.solid == null ? defaultSolid(a) : !!l.solid; s.foot = [Math.round(Math.max(24, a.w * sc * 0.62)), Math.round(Math.min(64, Math.max(18, a.h * sc * 0.18)))]; }
         if (role === "goal" || role === "door") s.box = [Math.round(a.w * sc * 0.8), Math.round(a.h * sc * 0.6)];
         if (role === "door") { const t = l.to ? ix(l.to) : null; if (t != null && t !== si) s.to = t; } /* where the door leads */
@@ -159,6 +161,7 @@
     for (const an of anims) delete an.k;
     return {
       v: 2, kind: "threadbare-storystitcher", gid: P0.id || "", /* the game's own id: the village tells games apart by it, never by name */ lang: global.TBi18n ? global.TBi18n.lang : "en", /* the game's own words (Caught!, the win card) in the team's language */ team: P0.team || "", title: P0.title || "", intro: P0.intro || "", winText: P0.winText || "",
+      abilities: Array.isArray(P0.abilities) ? P0.abilities.filter((k) => ["repel", "grapple", "longer"].includes(k)) : undefined, /* what the player can do from the start; none given means Repel, for games made before */
       frames, anims, ink: inkFrames || undefined, blow, cone, mark, scenes, made: new Date().toISOString(), atlas: opts.dataURLs ? atlas.toDataURL("image/png") : atlas,
     };
   }
@@ -220,5 +223,7 @@
     if (T.get("cliff", x, y - 1) >= 1) return "c"; /* a cliff's stone face hangs one tile below its top */
     return ".";
   }
-  global.TBPack = { build, cellKind, scenesOf, toHTML, fromHTML, send, list, thumbnail, defaultSolid, ROLES };
+  // Threadbare's pins pull the player to them; its needles are connections the thread goes through.
+  function defaultHook(a) { const n = String((a && a.name) || ""); return /^pin$/i.test(n) ? 1 : /^needle$/i.test(n) && a.cat !== "Items" ? 2 : 0; }
+  global.TBPack = { build, cellKind, defaultHook, scenesOf, toHTML, fromHTML, send, list, thumbnail, defaultSolid, ROLES };
 })(window);

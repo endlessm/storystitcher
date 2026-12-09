@@ -21,10 +21,11 @@ const ROLE = {
   goal: { name: "Goal", badge: "GOAL", col: "#e5d550", ask: "Pick a goal to reach", hint: "Reaching a goal can finish the scene, show a message, and make things appear or disappear." },
   door: { name: "Portal", badge: "PORTAL", col: "#63c9c9", ask: "Pick a portal: a mine entrance, a doorway or anything that leads somewhere", hint: "When the player walks into it, they go to another scene." },
   item: { name: "Collectible", badge: "★", col: "#846ec1", ask: "Pick something to collect", hint: "The player picks these up. Add as many as you like." },
+  powerup: { name: "Power-up", badge: "POWER-UP", col: "#f0a830", ask: "Pick how your power-up looks", hint: "Picking it up gives the player an ability for the rest of the game: Repel, the Grappling Hook or a Longer Thread." },
   scenery: { name: "Scenery", badge: "", col: "#947f70", ask: "Pick scenery for your world", hint: "Trees, rocks, houses: anything that makes the world." },
 };
-const ROLE_ORDER = ["player", "friend", "enemy", "goal", "door", "item", "scenery"];
-const ROLE_FOLDERS = { player: ["Characters", "Creatures", "Generated"], friend: ["Characters", "Creatures", "Generated"], enemy: ["Enemies"], door: ["Structures", "Cliff Details", "Patchwork Shop", "Generated", "Props", "Nature"], goal: ["Structures", "Patchwork Shop", "Generated", "Props", "Nature"], item: ["Props", "Nature", "Creatures"], scenery: null };
+const ROLE_ORDER = ["player", "friend", "enemy", "goal", "door", "item", "powerup", "scenery"];
+const ROLE_FOLDERS = { player: ["Characters", "Creatures", "Generated"], friend: ["Characters", "Creatures", "Generated"], enemy: ["Enemies"], door: ["Structures", "Cliff Details", "Patchwork Shop", "Generated", "Props", "Nature"], goal: ["Structures", "Patchwork Shop", "Generated", "Props", "Nature"], item: ["Props", "Nature", "Creatures"], powerup: ["Props", "Nature", "Creatures", "Generated"], scenery: null };
 const HIDE_FOLDERS = ["Logos", "Tiles", "Imported", "Menus and map", "Projectiles"];
 const QUICK = {
   player: ["weaver_blue", "weaver_green", "weaver_purple", "weaver_red", "weaver_yellow", "button_girl", "townie_05", "townie_14", "townie_25", "cat"],
@@ -33,6 +34,7 @@ const QUICK = {
   goal: ["house_1", "house_2", "inn", "temple", "tower", "eternal_loom", "ruined_house"],
   door: ["cd_Mine_Entrance_1", "cd_Mine_Entrance_Stairs_1", "cd_Mine_Entrance_2", "house_2", "ruined_house", "inn", "tower", "temple", "sign", "cd_Mine_Hatch_1"],
   item: ["spool", "needle", "books", "potion_1", "potion_2", "crochet_1", "mushroom", "butterfly"],
+  powerup: ["v_1829ed1672", "v_d2f421b72e", "v_45bcf8ae2f", "potion_1", "potion_2", "crochet_1", "books"], /* Threadbare's own power-ups first */
   scenery: ["tree_green", "tree_blue", "tree_purple", "tree_yellow", "bush", "rock", "flower", "sign", "barrel", "barley", "carrot", "water_rock", "singing_stone_0", "fabric_rock"],
 };
 const roleOf = (l) => (l && ROLE[l.role] ? l.role : "scenery");
@@ -40,7 +42,7 @@ const roleOf = (l) => (l && ROLE[l.role] ? l.role : "scenery");
 // ---------- the project ----------
 function blankProject() {
   const p = { id: "g_" + Date.now().toString(36), team: "", title: "", intro: "", winText: "", win: "", worldW: WORLD_W, worldH: WORLD_H, pixelScale: 1, outW: WORLD_W, outH: WORLD_H,
-    region: "standard", time: "midday", weather: "clear", saturation: 1.15, seed: 1 + Math.floor(Math.random() * 99999), autoDepth: true, layers: [], lights: [], imports: {} };
+    region: "standard", time: "midday", weather: "clear", saturation: 1.15, seed: 1 + Math.floor(Math.random() * 99999), autoDepth: true, layers: [], lights: [], imports: {}, abilities: [] }; /* abilities: none is a given */
   p._T = R.Terrain.empty(G.dims(WORLD_W, WORLD_H), "grass"); return p;
 }
 function serial(p = P) { if (p === P && P.scenes) flushScene(); const o = {}; for (const k in p) if (k[0] !== "_") o[k] = p[k]; o.terrain = p._T.toJSON(); return o; }
@@ -48,7 +50,7 @@ function serial(p = P) { if (p === P && P.scenes) flushScene(); const o = {}; fo
 // ---------- scenes ----------
 // A game is a list of scenes. P is always the scene being edited, with the game's own settings (team, title, story) on
 // it too; P.scenes keeps every scene's saved copy, refreshed from P whenever the game is saved or another scene opens.
-const GAME_KEYS = ["id", "team", "title", "intro", "winText", "imports", "scenes", "sceneId"];
+const GAME_KEYS = ["id", "team", "title", "intro", "winText", "imports", "scenes", "sceneId", "abilities"];
 function sceneData(p = P) { const o = {}; for (const k in p) if (k[0] !== "_" && !GAME_KEYS.includes(k)) o[k] = p[k]; o.terrain = p._T.toJSON(); return JSON.parse(JSON.stringify(o)); }
 function ensureScenes() { if (!P.scenes || !P.scenes.length) { P.sceneId = P.sceneId || "s_" + uidOf(); P.scenes = [{ id: P.sceneId }]; } if (!P.sceneName) P.sceneName = "Scene " + (sceneIndex() + 1); }
 const sceneIndex = (id = P.sceneId) => (P.scenes ? Math.max(0, P.scenes.findIndex((r) => r.id === id)) : 0);
@@ -254,6 +256,9 @@ function draw() {
   for (const l of P.layers) {
     const role = roleOf(l), q = R.spriteRect(l, A); if (!q) continue;
     if (sel === l.id) { ctx.strokeStyle = "#e5d550"; ctx.lineWidth = 3 * d; ctx.strokeRect(q.x * z - 2 * d, q.y * z - 2 * d, q.w * z + 4 * d, q.h * z + 4 * d); }
+    if (role === "scenery" && showLabels) { const hk = l.hook == null ? window.TBPack.defaultHook(A.get(l.asset)) : +l.hook || 0;
+      if (hk) { const t = tr(hk === 2 ? "THREAD" : "GRAPPLE"); ctx.font = `800 ${10 * d}px Nunito`; const tw = ctx.measureText(t).width + 12 * d, bx = l.x * z - tw / 2, by = Math.max(2 * d, q.y * z - 18 * d); ctx.fillStyle = "#f0a830"; ctx.beginPath(); ctx.roundRect(bx, by, tw, 15 * d, 8 * d); ctx.fill(); ctx.fillStyle = "#3a2600"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(t, l.x * z, by + 8 * d); } }
+    if (role === "player" && sel === l.id && abilitiesOf().includes("grapple")) { const rr = (abilitiesOf().includes("longer") ? 400 : 200) * z; ctx.strokeStyle = "rgba(240,168,48,.85)"; ctx.lineWidth = 2 * d; ctx.setLineDash([6 * d, 5 * d]); ctx.beginPath(); ctx.arc(l.x * z, (l.y - 26) * z, rr, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
     if (role === "scenery" || !showLabels) continue;
     const txt = tr(ROLE[role].badge) + (role === "friend" && l.say ? " …" : "") + (role === "friend" && (l.then || l.show || l.hide || l.fin === true || l.msg != null) ? " ✦" : "") + (role === "door" ? (l.to && sceneNameOf(l.to) ? " → " + sceneNameOf(l.to) : " → ?") : ""), f = `800 ${11 * d}px Nunito`; ctx.font = f;
     const tw = ctx.measureText(txt).width + 14 * d, bx = l.x * z - tw / 2, by = Math.max(2 * d, q.y * z - 20 * d);
@@ -427,6 +432,7 @@ function addAsset(id, role, x, y) {
   const l = { id: uidOf(), type: "sprite", asset: id, x: Math.round(x), y: Math.round(y + a.ay * (a.k || 1) * 0.4), flip: false, scale: 1, opacity: 1, role };
   if (role === "enemy") { l.beh = "guard"; l.speed = "normal"; l.range = 3; l.reach = 1; } /* placed standing guard: a route is a choice in the inspector */
   if (role === "friend") { l.say = ""; l.beh = "stand"; }
+  if (role === "powerup") l.give = "grapple";
   if (role === "player") l.speed = "normal";
   P.layers.push(l); sel = l.id; if (narrowL()) drawer("l", false); if (narrowR()) drawer("r", true); refresh();
   if (role === "friend") setTimeout(() => { const t = $("iSay"); if (t) t.focus(); }, 60);
@@ -434,7 +440,7 @@ function addAsset(id, role, x, y) {
 }
 function setRole(l, role) {
   snap(); if (role === "player") for (const o of P.layers) if (o !== l && roleOf(o) === "player") { o.role = "scenery"; toast("Only one player: the old one is scenery now."); }
-  l.role = role; if (role === "enemy" && !l.beh) { l.beh = "guard"; l.speed = "normal"; l.range = 3; } if (role === "friend" && l.say == null) { l.say = ""; l.beh = "stand"; } refresh();
+  l.role = role; if (role === "enemy" && !l.beh) { l.beh = "guard"; l.speed = "normal"; l.range = 3; } if (role === "friend" && l.say == null) { l.say = ""; l.beh = "stand"; } if (role === "powerup" && !l.give) l.give = "grapple"; refresh();
 }
 // ---------- lights: campfires, torches, lanterns, candles, magic, moonlight and fireflies ----------
 // A scene's lights are P.lights (each scene has its own). They are picked and dragged by the round handle in the middle.
@@ -482,7 +488,7 @@ function folderTile(name, items, onclick) {
 }
 function renderRoles() {
   const box = $("roles"); box.innerHTML = "";
-  for (const k of ROLE_ORDER) { const b = document.createElement("button"); b.className = "role" + (k === addRole ? " on" : ""); b.dataset.v = k; b.innerHTML = `<i style="background:${ROLE[k].col}">${k === "item" ? "★" : k === "door" ? "◎" : tr(ROLE[k].name)[0]}</i>${ROLE[k].name}`; b.onclick = () => { addRole = k; libPath = []; renderRoles(); renderLibrary(); }; box.appendChild(b); }
+  for (const k of ROLE_ORDER) { const b = document.createElement("button"); b.className = "role" + (k === addRole ? " on" : ""); b.dataset.v = k; b.innerHTML = `<i style="background:${ROLE[k].col}">${k === "item" ? "★" : k === "door" ? "◎" : k === "powerup" ? "✦" : tr(ROLE[k].name)[0]}</i>${ROLE[k].name}`; b.onclick = () => { addRole = k; libPath = []; renderRoles(); renderLibrary(); }; box.appendChild(b); }
   $("pickhead").innerHTML = `${esc(ROLE[addRole].ask)}<small>${esc(ROLE[addRole].hint)}</small>`;
 }
 function renderLibrary() {
@@ -603,7 +609,8 @@ function renderInspector() {
   const a = A.get(l.asset), role = roleOf(l), R0 = ROLE[role];
   let html = `<div class="ihead"><canvas id="iThumb" width="56" height="56"></canvas><div><b>${esc(pretty(a || {}))}</b><span class="pill" style="background:${R0.col}">${esc(R0.name)}</span></div></div>
     <div class="q"><label>What is it in your game?</label><div class="rolepick" id="iRole">${ROLE_ORDER.map((k) => `<button data-v="${k}" class="${k === role ? "on" : ""}" style="--c:${ROLE[k].col}">${ROLE[k].name}</button>`).join("")}</div><span class="hint">${esc(R0.hint)}</span></div>`;
-  if (role === "player") html += `<div class="q"><label>How fast?</label>${seg("iSpeed", [["slow", "Slow"], ["normal", "Normal"], ["fast", "Fast"]], l.speed || "normal")}</div>`;
+  if (role === "player") html += `<div class="q"><label>How fast?</label>${seg("iSpeed", [["slow", "Slow"], ["normal", "Normal"], ["fast", "Fast"]], l.speed || "normal")}</div>` + abilitiesHTML();
+  if (role === "powerup") html += powerupHTML(l);
   if (role === "friend") html += friendHTML(l);
   if (role === "enemy") {
     const n = l.path ? l.path.length : 0;
@@ -624,7 +631,7 @@ function renderInspector() {
       <span class="hint">When the player walks into it, they go to that scene. If that scene has a portal back here, they come out in front of it.</span><button class="btn small" id="iDoorNew">Make a new scene for it</button></div>`;
   }
   if (role === "goal") html += goalHTML(l);
-  if (role === "scenery") { const solid = l.solid == null ? window.TBPack.defaultSolid(a) : l.solid; html += `<div class="q"><label><input type="checkbox" id="iSolid" ${solid ? "checked" : ""}> Blocks the way</label><span class="hint">Ticked: the player and enemies walk around it.</span></div>`; }
+  if (role === "scenery") { const solid = l.solid == null ? window.TBPack.defaultSolid(a) : l.solid; html += `<div class="q"><label><input type="checkbox" id="iSolid" ${solid ? "checked" : ""}> Blocks the way</label><span class="hint">Ticked: the player and enemies walk around it.</span></div>` + hookHTML(l, a); }
   if (a && !a.act) { const g = R.glowOf(l, a); html += `<div class="q"><label><input type="checkbox" id="iGlow" ${g ? "checked" : ""}> Gives off light</label>${g ? seg("iGlowKind", Object.entries(R.LIGHT_KINDS).filter(([k, v]) => !v.sw && k !== "moon").map(([k, v]) => [k, v.name]), g) : ""}<span class="hint">${g ? "It glows like this, brightest at dusk and night." : "For torches, fires, lamps and anything magic. Torches, campfires and lamps glow by themselves."}</span></div>`; }
   html += `<hr><div class="q"><label for="iSize">Size</label><input type="range" id="iSize" min="0.5" max="2.5" step="0.1" value="${l.scale || 1}"></div>
     <div class="row"><button class="btn" id="iFlip" title="Flip left to right (F)">⇄ Flip</button><button class="btn" id="iCopy">Copy</button></div>
@@ -639,6 +646,10 @@ function renderInspector() {
   if ($("iWinText")) { $("iWinText").onfocus = () => snap(); $("iWinText").oninput = (e) => { P.winText = e.target.value; markDirty(); }; }
   if (role === "goal") bindGoal(l);
   if (role === "friend") bindFriend(l);
+  if (role === "player") bindAbilities();
+  if (role === "powerup") { bindSeg("iGive", (v) => { snap(); l.give = v; refresh(); }); if ($("iPuMsg")) { $("iPuMsg").onfocus = () => snap(); $("iPuMsg").oninput = (e) => { l.msg = e.target.value; markDirty(); }; } }
+  if ($("iHook")) $("iHook").onchange = (e) => { snap(); l.hook = e.target.checked ? (window.TBPack.defaultHook(a) || 1) : 0; refresh(); };
+  bindSeg("iHookKind", (v) => { snap(); l.hook = +v; refresh(); });
   if ($("iRoute")) $("iRoute").onclick = () => setRouteMode(!(routeMode && routeKey === "path"), "path");
   if ($("iClearRoute")) $("iClearRoute").onclick = () => { snap(); l.path = []; refresh(); syncRoute(); };
   if ($("iRange")) { $("iRange").onpointerdown = () => snap(); $("iRange").oninput = (e) => { l.range = +e.target.value; e.target.previousElementSibling.querySelector(".hint").textContent = l.range + " tiles"; redraw(); markDirty(); }; }
@@ -718,6 +729,31 @@ function goalHTML(l) {
   if (l.hide) h += `<div class="gsub"><span class="hint">Ticked pieces vanish when the player gets here: open a gate, clear a path, chase the enemies away.</span>${picks("hide")}</div>`;
   return h + `</div>`;
 }
+// ---------- abilities: nothing is a given ----------
+// The player's abilities are the game's (P.abilities), ticked in the player's settings; power-ups give more in play.
+// Games made before abilities had Repel, so a game with no list at all still has it.
+const ABILITIES = [["repel", "Repel", "Space blows enemies away"], ["grapple", "Grappling hook", "X throws a thread: aim with the mouse or the way you walk"], ["longer", "Longer thread", "The grappling hook reaches twice as far"]];
+const abilitiesOf = () => (Array.isArray(P.abilities) ? P.abilities : ["repel"]);
+function abilitiesHTML() {
+  const have = abilitiesOf();
+  return `<div class="q gtrig"><label>What can the player do?</label>${ABILITIES.map(([k, n, h]) => `<label class="gopt"><input type="checkbox" class="iAbil" data-k="${k}" ${have.includes(k) ? "checked" : ""}> ${esc(tr(n))}</label><span class="hint" style="margin-left:26px">${esc(tr(h))}</span>`).join("")}
+    <span class="hint">Nothing is a given. Tick abilities here for the whole game, or let players find them as Power-ups.</span></div>`;
+}
+function bindAbilities() {
+  for (const c of document.querySelectorAll(".iAbil")) c.onchange = () => { snap(); const set = new Set(abilitiesOf()); if (c.checked) set.add(c.dataset.k); else set.delete(c.dataset.k); if (c.dataset.k === "longer" && c.checked) set.add("grapple"); if (c.dataset.k === "grapple" && !c.checked) set.delete("longer"); P.abilities = ABILITIES.map((x) => x[0]).filter((k) => set.has(k)); renderInspector(); redraw(); markDirty(); };
+}
+function powerupHTML(l) {
+  const give = l.give || "grapple", tip = { grapple: "You got the Grappling Hook!", repel: "You can Repel now!", longer: "Longer Thread!" }[give];
+  return `<div class="q"><label>What does it give?</label>${seg("iGive", [["grapple", "Grappling hook"], ["repel", "Repel"], ["longer", "Longer thread"]], give)}<span class="hint">The player keeps it for the rest of the game, even after being caught.</span></div>
+    <div class="q"><label for="iPuMsg">What players see when they pick it up</label><textarea id="iPuMsg" maxlength="200" placeholder="${esc(tr(tip))}">${esc(l.msg || "")}</textarea><span class="hint">Leave it empty and they're told what it does and which key to press.</span></div>`;
+}
+// A grapple point (scenery): Threadbare's pins pull the player to them; its needles let the thread through.
+function hookHTML(l, a) {
+  const hk = l.hook == null ? window.TBPack.defaultHook(a) : +l.hook || 0;
+  return `<div class="q"><label><input type="checkbox" id="iHook" ${hk ? "checked" : ""}> Grapple point</label>${hk ? seg("iHookKind", [["1", "Pull the player here"], ["2", "Thread through it"]], String(hk)) : ""}
+    <span class="hint">${hk === 2 ? esc(tr("Like Threadbare's needles: the thread goes through, and the player aims again from here. Great for chains across water or the Void.")) : hk ? esc(tr("Like Threadbare's pins: the player is pulled to it, over water and the Void.")) : esc(tr("Players with the grappling hook can throw their thread at it."))}</span></div>`;
+}
+
 // A friend: their words (one speech bubble a line; Space shows the next), how they move (stand, wander, walk a route),
 // whether they stand in the way, whether they want everything collected first, and what happens once the player has
 // heard them: walk to a new spot (l.walk), follow the player, leave, say something new (l.afterSay), and the goal's
@@ -866,7 +902,7 @@ function drawer(side, on) { document.body.classList.toggle(side === "l" ? "lOpen
 $("lOpen").onclick = () => drawer("l", !document.body.classList.contains("lOpen")); $("lClose").onclick = () => drawer("l", false);
 $("rOpen").onclick = () => drawer("r", !document.body.classList.contains("rOpen")); $("rClose").onclick = () => drawer("r", false);
 // ---------- tips ----------
-const TIPS = ["<b>Tip:</b> press <b>Play</b> often. Try it, change it, try it again.", "<b>Tip:</b> give a friend something to say. It's a great place to tell your story.", "<b>Tip:</b> a friend who “Stands in the way” and then “Walks to a new spot” makes a gatekeeper.", "<b>Tip:</b> a friend can follow the player into the next scene. Try a companion!", "<b>Tip:</b> a patrolling enemy walks there and back. Make players time their run.",
+const TIPS = ["<b>Tip:</b> press <b>Play</b> often. Try it, change it, try it again.", "<b>Tip:</b> give a friend something to say. It's a great place to tell your story.", "<b>Tip:</b> a friend who “Stands in the way” and then “Walks to a new spot” makes a gatekeeper.", "<b>Tip:</b> a friend can follow the player into the next scene. Try a companion!", "<b>Tip:</b> give the player the grappling hook, then put Pins across a river. Needles let the thread turn corners.", "<b>Tip:</b> hide a Power-up somewhere tricky. Players can't use the grappling hook until they find it!", "<b>Tip:</b> a patrolling enemy walks there and back. Make players time their run.",
   "<b>Tip:</b> paint water or cliffs to make the player go the long way round.", "<b>Tip:</b> the Void blocks the way, or can unweave the player (Tiles tab). Use it carefully!", "<b>Tip:</b> try Dusk or Night in the Tiles tab, with fireflies.", "<b>Tip:</b> click anything in your world to change what it is.",
   "<b>Tip:</b> make your own character in the Tools tab.", "<b>Tip:</b> swap seats with your partner every 10 minutes."];
 let tipI = 0; function nextTip() { $("tip").innerHTML = TIPS[tipI++ % TIPS.length]; } nextTip(); setInterval(nextTip, 14000);
@@ -983,7 +1019,7 @@ $("wExample").onclick = () => startFrom(true); $("wBlank").onclick = () => start
 $("wTeam").onkeydown = (e) => { if (e.key === "Enter") $("wTitle").focus(); }; $("wTitle").onkeydown = (e) => { if (e.key === "Enter") startFrom(false); };
 const firstOf = (keys) => { for (const k of keys) if (A.get("game:" + k)) return "game:" + k; return null; };
 function exampleProject() {
-  const p = blankProject(), T = p._T, C = CELL;
+  const p = blankProject(), T = p._T, C = CELL; p.abilities = ["repel"]; /* the example's enemies can be blown away */
   p.time = "golden"; p.intro = tr("The Storyvores have scattered the village's spools. Find all three and bring them home to the cottage."); p.winText = tr("Home at last, and the village can start stitching again!"); p.win = "both";
   for (let x = 0; x < 24; x++) for (let y = 6; y <= 7; y++) T.set("path", x, y, 2); /* a dirt road across the middle */
   for (let x = 9; x <= 13; x++) for (let y = 0; y <= 4; y++) T.set("water", x, y, 1); /* a pond at the top */
