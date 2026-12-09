@@ -73,7 +73,7 @@ TBi18n.add({
   "Blocks the way": "Bloquea el paso", "Ticked: the player and enemies walk around it.": "Marcado: el jugador y los enemigos lo rodean.",
   "Size": "Tamaño", "Copy": "Copiar", "Remove": "Quitar", "Flip left to right (F)": "Voltear de izquierda a derecha (F)",
   "Where does it lead?": "¿Adónde lleva?", "Nowhere yet": "A ningún lugar todavía", "Make a new scene for it": "Crear una escena nueva para él",
-  "When the player walks into it, they go to that scene. If that scene has a portal back here, they come out in front of it.": "Cuando el jugador entra en él, va a esa escena. Si esa escena tiene un portal de vuelta aquí, sale delante de él.",
+  "When the player walks into it, they go to that scene. If that scene has a portal back here, they come out at its OUT marker.": "Cuando el jugador entra en él, va a esa escena. Si esa escena tiene un portal de vuelta aquí, sale por su marca SALIDA.",
   "The portal leads here now. Add a portal back if you like.": "Ahora el portal lleva aquí. Si quieres, añade un portal de vuelta.",
   // moves
   "How it moves": "Cómo se mueve", "Idle": "Quieto", "Walk": "Caminar", "Run": "Correr", "Attack": "Atacar", "Defeat": "Derrota",
@@ -550,4 +550,9 @@ TBi18n.add({ /* pickup and goal zones */
   "How close the player must get to reach it. Make it bigger if it's hard to reach.": "Lo cerca que debe llegar el jugador para alcanzarla. Hazla más grande si cuesta llegar.",
   "The dashed outline on the world shows it.": "El contorno discontinuo en el mundo la muestra.",
   "Drag to make the zone bigger or smaller": "Arrastra para hacer la zona más grande o más pequeña",
+});
+TBi18n.add({ /* where players come out of a portal */
+  "Where does the player come out?": "¿Por dónde sale el jugador?", "Below": "Abajo", "Above": "Arriba", "Left": "Izquierda", "Right": "Derecha", "OUT": "SALIDA",
+  "When players arrive in this scene through this portal, they appear at the OUT marker. Pick a side, or drag the marker anywhere on the world.": "Cuando los jugadores llegan a esta escena por este portal, aparecen en la marca SALIDA. Elige un lado, o arrastra la marca a cualquier sitio del mundo.",
+  "Players come out of this portal here": "Los jugadores salen de este portal por aquí",
 });

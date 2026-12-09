@@ -109,7 +109,7 @@
       if (!player) return;
       let ax = null, ay = null;
       if (o.edge && prev) [ax, ay] = { e: [22, prev.y], w: [W - 22, prev.y], s: [prev.x, 26], n: [prev.x, H - 10] }[o.edge];
-      else if (o.door) { const back = doors.find((d) => d.to === from); if (back) { ax = back.x; ay = back.y + 56; } }
+      else if (o.door) { const back = doors.find((d) => d.to === from); if (back) { const sp = back.spawn || [0, 56]; ax = back.x + sp[0]; ay = back.y + sp[1]; } } /* out of the portal back, where its maker chose */
       if (ax == null) { ax = player.sx; ay = player.sy; }
       if (o.edge && prev) { ax = Math.max(0, Math.min(W, ax)); ay = Math.max(0, Math.min(H, ay)); }
       [ax, ay] = clearSpot(ax, ay);

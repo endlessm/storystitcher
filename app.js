@@ -258,6 +258,11 @@ function draw() {
     if (sel === l.id) { ctx.strokeStyle = "#e5d550"; ctx.lineWidth = 3 * d; ctx.strokeRect(q.x * z - 2 * d, q.y * z - 2 * d, q.w * z + 4 * d, q.h * z + 4 * d); }
     if (role === "scenery" && showLabels) { const hk = l.hook == null ? window.TBPack.defaultHook(A.get(l.asset)) : +l.hook || 0;
       if (hk) { const t = tr(hk === 2 ? "THREAD" : "GRAPPLE"); ctx.font = `800 ${10 * d}px Nunito`; const tw = ctx.measureText(t).width + 12 * d, bx = l.x * z - tw / 2, by = Math.max(2 * d, q.y * z - 18 * d); ctx.fillStyle = "#f0a830"; ctx.beginPath(); ctx.roundRect(bx, by, tw, 15 * d, 8 * d); ctx.fill(); ctx.fillStyle = "#3a2600"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(t, l.x * z, by + 8 * d); } }
+    if (sel === l.id && role === "door") { const [dx, dy] = spawnOf(l), x = (l.x + dx) * z, y = (l.y + dy) * z; /* the OUT marker: where players arrive */
+      ctx.strokeStyle = "rgba(99,201,201,.9)"; ctx.lineWidth = 2 * d; ctx.setLineDash([4 * d, 4 * d]); ctx.beginPath(); ctx.moveTo(l.x * z, (l.y - 20) * z); ctx.lineTo(x, y); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = "rgba(99,201,201,.25)"; ctx.beginPath(); ctx.ellipse(x, y, 20 * z, 8 * z, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = "#2b8f8f"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.5 * d; ctx.beginPath(); ctx.arc(x, y - 14 * d, 13 * d, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#fff"; ctx.font = `800 ${9 * d}px Nunito`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(tr("OUT"), x, y - 14 * d + 0.5 * d); }
     if (sel === l.id && (role === "item" || role === "powerup" || role === "goal")) { const h = l.hit || 1; ctx.strokeStyle = "rgba(240,168,48,.95)"; ctx.fillStyle = "rgba(240,168,48,.12)"; ctx.lineWidth = 2 * d; ctx.setLineDash([6 * d, 4 * d]); ctx.beginPath();
       if (role === "goal") { const a = A.get(l.asset), sc = l.scale || 1, bw = a ? a.w * sc * 0.8 : 60, bh = a ? a.h * sc * 0.6 : 60, hx = (bw / 2 + 20) * h, cy = l.y + (34 - bh - 10) / 2, hy = (bh + 44) / 2 * h; ctx.rect((l.x - hx) * z, (cy - hy) * z, hx * 2 * z, hy * 2 * z); }
       else ctx.arc(l.x * z, (l.y - 10) * z, 42 * h * z, 0, 7);
@@ -340,6 +345,8 @@ cv.addEventListener("pointerdown", (e) => {
   if (st) { if (sel !== st.l.id) { sel = st.l.id; if (narrowR()) drawer("r", true); } drag = { mode: "stop", l: st.l, i: st.i, k: st.k, moved: false }; refresh(); return; }
   if (routeMode) { const l = selected(); if (l && wx >= 0 && wy >= 0 && wx <= P.worldW && wy <= P.worldH) { snap(); l[routeKey] = l[routeKey] || []; l[routeKey].push([Math.round(wx), Math.round(wy)]); syncRoute(); refresh(); } return; }
   if (tool === "paint") { snap(); painted = false; drag = { mode: "paint", erase: e.button === 2 }; paintAt(wx, wy, drag.erase); return; }
+  const so = hitSpawn(wx, wy);
+  if (so) { const [dx, dy] = spawnOf(so); drag = { mode: "spawn", l: so, ox: so.x + dx - wx, oy: so.y + dy - wy, moved: false }; return; }
   const lt = hitLight(wx, wy);
   if (lt) { if (sel !== lt.id && narrowR()) drawer("r", true); sel = lt.id; drag = { mode: "light", wx, wy, l: lt, x: lt.x, y: lt.y, moved: false }; refresh(); return; }
   const hit = hitLayer(wx, wy);
@@ -350,12 +357,16 @@ cv.addEventListener("pointerdown", (e) => {
 cv.addEventListener("pointermove", (e) => {
   if (!P || game) return; const r = cv.getBoundingClientRect(), [wx, wy] = toWorld(e.clientX - r.left, e.clientY - r.top);
   if (tool === "paint") { const b = [Math.floor(wx / CELL), Math.floor(wy / CELL)]; if (!brushAt || b[0] !== brushAt[0] || b[1] !== brushAt[1]) { brushAt = b; redraw(); } }
-  else if (!drag) cv.style.cursor = hitStop(wx, wy) || hitLight(wx, wy) ? "grab" : routeMode ? "crosshair" : hitLayer(wx, wy) ? "grab" : "default";
+  else if (!drag) cv.style.cursor = hitStop(wx, wy) || hitLight(wx, wy) || hitSpawn(wx, wy) ? "grab" : routeMode ? "crosshair" : hitLayer(wx, wy) ? "grab" : "default";
   if (!drag) return;
   if (drag.mode === "paint") paintAt(wx, wy, drag.erase);
   else if (drag.mode === "stop") {
     if (!drag.moved) { drag.moved = true; snap(); } cv.style.cursor = "grabbing";
     drag.l[drag.k][drag.i] = [Math.round(Math.max(0, Math.min(P.worldW, wx))), Math.round(Math.max(0, Math.min(P.worldH, wy)))]; redraw();
+  }
+  else if (drag.mode === "spawn") {
+    if (!drag.moved) { drag.moved = true; snap(); } cv.style.cursor = "grabbing";
+    const x = Math.max(0, Math.min(P.worldW, wx + drag.ox)), y = Math.max(0, Math.min(P.worldH, wy + drag.oy)); drag.l.spawn = [Math.round(x - drag.l.x), Math.round(y - drag.l.y)]; redraw();
   }
   else if (drag.mode === "light") {
     const dx = wx - drag.wx, dy = wy - drag.wy; if (!drag.moved && Math.hypot(dx, dy) * view.z < 3) return;
@@ -655,8 +666,11 @@ function renderInspector() {
   if (role === "door") {
     const others = P.scenes ? P.scenes.filter((r) => r.id !== P.sceneId) : [];
     html += `<div class="q"><label for="iTo">Where does it lead?</label><select id="iTo" class="sel"><option value="">Nowhere yet</option>${others.map((r) => `<option value="${esc(r.id)}" ${l.to === r.id ? "selected" : ""}>${esc(sceneName(r))}</option>`).join("")}</select>
-      <span class="hint">When the player walks into it, they go to that scene. If that scene has a portal back here, they come out in front of it.</span><button class="btn small" id="iDoorNew">Make a new scene for it</button></div>`;
+      <span class="hint">When the player walks into it, they go to that scene. If that scene has a portal back here, they come out at its OUT marker.</span><button class="btn small" id="iDoorNew">Make a new scene for it</button></div>`;
   }
+  if (role === "door") { const sp = spawnOf(l), on = Object.entries(spawnPresets(l, a)).find(([, v]) => v[0] === sp[0] && v[1] === sp[1]);
+    html += `<div class="q"><label>Where does the player come out?</label>${seg("iSpawn", [["below", "Below"], ["above", "Above"], ["left", "Left"], ["right", "Right"]], on ? on[0] : "")}
+      <span class="hint">${esc(tr("When players arrive in this scene through this portal, they appear at the OUT marker. Pick a side, or drag the marker anywhere on the world."))}</span></div>`; }
   if (role === "item" || role === "goal" || role === "powerup") { const h = l.hit || 1; /* how close the player must get: the pickup (or goal) zone, drawn on the world while selected */
     html += `<div class="q"><label for="iHit">${esc(tr(role === "goal" ? "Goal zone" : "Pickup zone"))} <span class="hint">${esc(hitWord(h))}</span></label><input type="range" id="iHit" min="0.5" max="3" step="0.25" value="${h}">
       <span class="hint">${esc(tr(role === "goal" ? "How close the player must get to reach it. Make it bigger if it's hard to reach." : "How close the player must get to pick it up. Make it bigger for small pieces."))} ${esc(tr("The dashed outline on the world shows it."))}</span></div>`; }
@@ -676,6 +690,7 @@ function renderInspector() {
   if ($("iWinText")) { $("iWinText").onfocus = () => snap(); $("iWinText").oninput = (e) => { P.winText = e.target.value; markDirty(); }; }
   if (role === "goal") bindGoal(l);
   if (role === "friend") bindFriend(l);
+  bindSeg("iSpawn", (v) => { snap(); const p = spawnPresets(l, a)[v]; if (v === "below") delete l.spawn; else l.spawn = p.slice(); refresh(); });
   if ($("iHit")) { const sl = $("iHit"); sl.onpointerdown = () => snap(); sl.oninput = () => { const v = +sl.value; if (v === 1) delete l.hit; else l.hit = v; sl.previousElementSibling.querySelector(".hint").textContent = hitWord(v); redraw(); markDirty(); }; }
   if (role === "player") bindAbilities();
   if (role === "powerup") { bindSeg("iGive", (v) => { snap(); l.give = v; refresh(); }); if ($("iPuMsg")) { $("iPuMsg").onfocus = () => snap(); $("iPuMsg").oninput = (e) => { l.msg = e.target.value; markDirty(); }; } }
@@ -760,6 +775,10 @@ function goalHTML(l) {
   if (l.hide) h += `<div class="gsub"><span class="hint">Ticked pieces vanish when the player gets here: open a gate, clear a path, chase the enemies away.</span>${picks("hide")}</div>`;
   return h + `</div>`;
 }
+// Where the player comes out of a portal: an offset from it (l.spawn), below it unless set. The OUT marker drags.
+const spawnOf = (l) => (Array.isArray(l.spawn) ? l.spawn : [0, 56]);
+function spawnPresets(l, a) { const sc = l.scale || 1, w = a ? a.w * sc : 64, h = a ? a.h * sc : 64; return { below: [0, 56], above: [0, -Math.round(h) - 10], left: [-Math.round(w / 2) - 40, 0], right: [Math.round(w / 2) + 40, 0] }; }
+function hitSpawn(wx, wy) { const l = selected(); if (!l || roleOf(l) !== "door") return null; const [dx, dy] = spawnOf(l); return Math.hypot(l.x + dx - wx, l.y + dy - wy) <= 20 / view.z ? l : null; }
 const hitWord = (h) => (h === 1 ? tr("Normal") : (h < 1 ? tr("Smaller") : tr("Bigger")) + " · " + h.toFixed(2).replace(/\.?0+$/, "") + "×");
 // ---------- abilities: nothing is a given ----------
 // The player's abilities are the game's (P.abilities), ticked in the player's settings; power-ups give more in play.

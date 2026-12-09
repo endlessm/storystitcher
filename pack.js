@@ -113,6 +113,7 @@
         if (role === "goal" || role === "door") s.box = [Math.round(a.w * sc * 0.8), Math.round(a.h * sc * 0.6)];
         if ((role === "item" || role === "goal" || role === "powerup") && l.hit && l.hit !== 1) s.hit = Math.max(0.5, Math.min(3, +l.hit)); /* a bigger (or smaller) pickup or goal zone */
         if (role === "door") { const t = l.to ? ix(l.to) : null; if (t != null && t !== si) s.to = t; } /* where the door leads */
+        if (role === "door" && Array.isArray(l.spawn)) s.spawn = [Math.round(l.spawn[0]), Math.round(l.spawn[1])]; /* where players come out of it */
         if (role === "enemy" && l.sight) s.sight = { r: Math.round((l.sightRange || 5) * 64.4), n: l.notice == null ? 1 : +l.notice, on: l.seen === "chase" ? "chase" : "catch" }; /* line of sight */
       if (role === "enemy") { s.beh = l.beh || "patrol"; s.speed = l.speed || "normal"; s.range = l.range || 3; s.reach = Math.max(1, Math.min(5, l.reach || 1)); if (l.path && l.path.length) s.path = l.path.map((p) => [Math.round(p[0]), Math.round(p[1])]); if (s.beh === "patrol" && !s.path) s.beh = "wander"; }
         if (role === "friend") { /* their words (one bubble a line), how they move, and what talking to them does */
