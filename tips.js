@@ -82,6 +82,7 @@
     ["#coll_c_clear", "Take collision paint away"],
     ["#showColl", "Tint every tile players can't walk on"],
     ["#iOpenKit", "Open the Grappling Hook kit in the Assets tab"],
+    ["#iHit", "Drag to make the zone bigger or smaller"],
     [".iAbil[data-k=repel]", "The player can repel from the start (Space)"],
     [".iAbil[data-k=grapple]", "The player has the grappling hook from the start (X)"],
     [".iAbil[data-k=longer]", "The grappling hook reaches twice as far"],

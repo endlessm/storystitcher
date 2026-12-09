@@ -544,3 +544,10 @@ TBi18n.add({ /* the Grappling Hook kit */
   "Your player has the grappling hook! Add Pins and Needles from the Grappling Hook kit so there's something to throw it at.": "¡Tu jugador tiene el gancho! Añade Alfileres y Agujas del Kit del Gancho para que tenga dónde engancharse.",
   "Open the Grappling Hook kit in the Assets tab": "Abre el Kit del Gancho en la pestaña Recursos",
 });
+TBi18n.add({ /* pickup and goal zones */
+  "Pickup zone": "Zona de recogida", "Goal zone": "Zona de la meta", "Smaller": "Más pequeña", "Bigger": "Más grande",
+  "How close the player must get to pick it up. Make it bigger for small pieces.": "Lo cerca que debe llegar el jugador para recogerlo. Hazla más grande para piezas pequeñas.",
+  "How close the player must get to reach it. Make it bigger if it's hard to reach.": "Lo cerca que debe llegar el jugador para alcanzarla. Hazla más grande si cuesta llegar.",
+  "The dashed outline on the world shows it.": "El contorno discontinuo en el mundo la muestra.",
+  "Drag to make the zone bigger or smaller": "Arrastra para hacer la zona más grande o más pequeña",
+});

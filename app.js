@@ -258,6 +258,10 @@ function draw() {
     if (sel === l.id) { ctx.strokeStyle = "#e5d550"; ctx.lineWidth = 3 * d; ctx.strokeRect(q.x * z - 2 * d, q.y * z - 2 * d, q.w * z + 4 * d, q.h * z + 4 * d); }
     if (role === "scenery" && showLabels) { const hk = l.hook == null ? window.TBPack.defaultHook(A.get(l.asset)) : +l.hook || 0;
       if (hk) { const t = tr(hk === 2 ? "THREAD" : "GRAPPLE"); ctx.font = `800 ${10 * d}px Nunito`; const tw = ctx.measureText(t).width + 12 * d, bx = l.x * z - tw / 2, by = Math.max(2 * d, q.y * z - 18 * d); ctx.fillStyle = "#f0a830"; ctx.beginPath(); ctx.roundRect(bx, by, tw, 15 * d, 8 * d); ctx.fill(); ctx.fillStyle = "#3a2600"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(t, l.x * z, by + 8 * d); } }
+    if (sel === l.id && (role === "item" || role === "powerup" || role === "goal")) { const h = l.hit || 1; ctx.strokeStyle = "rgba(240,168,48,.95)"; ctx.fillStyle = "rgba(240,168,48,.12)"; ctx.lineWidth = 2 * d; ctx.setLineDash([6 * d, 4 * d]); ctx.beginPath();
+      if (role === "goal") { const a = A.get(l.asset), sc = l.scale || 1, bw = a ? a.w * sc * 0.8 : 60, bh = a ? a.h * sc * 0.6 : 60, hx = (bw / 2 + 20) * h, cy = l.y + (34 - bh - 10) / 2, hy = (bh + 44) / 2 * h; ctx.rect((l.x - hx) * z, (cy - hy) * z, hx * 2 * z, hy * 2 * z); }
+      else ctx.arc(l.x * z, (l.y - 10) * z, 42 * h * z, 0, 7);
+      ctx.fill(); ctx.stroke(); ctx.setLineDash([]); }
     if (role === "player" && sel === l.id && abilitiesOf().includes("grapple")) { const rr = (abilitiesOf().includes("longer") ? 400 : 200) * z; ctx.strokeStyle = "rgba(240,168,48,.85)"; ctx.lineWidth = 2 * d; ctx.setLineDash([6 * d, 5 * d]); ctx.beginPath(); ctx.arc(l.x * z, (l.y - 26) * z, rr, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
     if (role === "scenery" || !showLabels) continue;
     const txt = tr(ROLE[role].badge) + (role === "friend" && l.say ? " …" : "") + (role === "friend" && (l.then || l.show || l.hide || l.fin === true || l.msg != null) ? " ✦" : "") + (role === "door" ? (l.to && sceneNameOf(l.to) ? " → " + sceneNameOf(l.to) : " → ?") : ""), f = `800 ${11 * d}px Nunito`; ctx.font = f;
@@ -653,6 +657,9 @@ function renderInspector() {
     html += `<div class="q"><label for="iTo">Where does it lead?</label><select id="iTo" class="sel"><option value="">Nowhere yet</option>${others.map((r) => `<option value="${esc(r.id)}" ${l.to === r.id ? "selected" : ""}>${esc(sceneName(r))}</option>`).join("")}</select>
       <span class="hint">When the player walks into it, they go to that scene. If that scene has a portal back here, they come out in front of it.</span><button class="btn small" id="iDoorNew">Make a new scene for it</button></div>`;
   }
+  if (role === "item" || role === "goal" || role === "powerup") { const h = l.hit || 1; /* how close the player must get: the pickup (or goal) zone, drawn on the world while selected */
+    html += `<div class="q"><label for="iHit">${esc(tr(role === "goal" ? "Goal zone" : "Pickup zone"))} <span class="hint">${esc(hitWord(h))}</span></label><input type="range" id="iHit" min="0.5" max="3" step="0.25" value="${h}">
+      <span class="hint">${esc(tr(role === "goal" ? "How close the player must get to reach it. Make it bigger if it's hard to reach." : "How close the player must get to pick it up. Make it bigger for small pieces."))} ${esc(tr("The dashed outline on the world shows it."))}</span></div>`; }
   if (role === "goal") html += goalHTML(l);
   if (role === "scenery") { const solid = l.solid == null ? window.TBPack.defaultSolid(a) : l.solid; html += `<div class="q"><label><input type="checkbox" id="iSolid" ${solid ? "checked" : ""}> Blocks the way</label><span class="hint">Ticked: the player and enemies walk around it.</span></div>` + hookHTML(l, a); }
   if (a && !a.act) { const g = R.glowOf(l, a); html += `<div class="q"><label><input type="checkbox" id="iGlow" ${g ? "checked" : ""}> Gives off light</label>${g ? seg("iGlowKind", Object.entries(R.LIGHT_KINDS).filter(([k, v]) => !v.sw && k !== "moon").map(([k, v]) => [k, v.name]), g) : ""}<span class="hint">${g ? "It glows like this, brightest at dusk and night." : "For torches, fires, lamps and anything magic. Torches, campfires and lamps glow by themselves."}</span></div>`; }
@@ -669,6 +676,7 @@ function renderInspector() {
   if ($("iWinText")) { $("iWinText").onfocus = () => snap(); $("iWinText").oninput = (e) => { P.winText = e.target.value; markDirty(); }; }
   if (role === "goal") bindGoal(l);
   if (role === "friend") bindFriend(l);
+  if ($("iHit")) { const sl = $("iHit"); sl.onpointerdown = () => snap(); sl.oninput = () => { const v = +sl.value; if (v === 1) delete l.hit; else l.hit = v; sl.previousElementSibling.querySelector(".hint").textContent = hitWord(v); redraw(); markDirty(); }; }
   if (role === "player") bindAbilities();
   if (role === "powerup") { bindSeg("iGive", (v) => { snap(); l.give = v; refresh(); }); if ($("iPuMsg")) { $("iPuMsg").onfocus = () => snap(); $("iPuMsg").oninput = (e) => { l.msg = e.target.value; markDirty(); }; } }
   if ($("iHook")) $("iHook").onchange = (e) => { snap(); l.hook = e.target.checked ? (window.TBPack.defaultHook(a) || 1) : 0; refresh(); };
@@ -752,6 +760,7 @@ function goalHTML(l) {
   if (l.hide) h += `<div class="gsub"><span class="hint">Ticked pieces vanish when the player gets here: open a gate, clear a path, chase the enemies away.</span>${picks("hide")}</div>`;
   return h + `</div>`;
 }
+const hitWord = (h) => (h === 1 ? tr("Normal") : (h < 1 ? tr("Smaller") : tr("Bigger")) + " · " + h.toFixed(2).replace(/\.?0+$/, "") + "×");
 // ---------- abilities: nothing is a given ----------
 // The player's abilities are the game's (P.abilities), ticked in the player's settings; power-ups give more in play.
 // Games made before abilities had Repel, so a game with no list at all still has it.

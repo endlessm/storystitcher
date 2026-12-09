@@ -467,8 +467,8 @@
       // friends talk when the player comes close; Space shows their next words; the last words set off what happens after
       if (talkFriends()) return;
       // collectibles
-      for (const p of S) if (p.role === "powerup" && !p.hidden && Math.hypot(player.x - p.x, player.y - (p.y - 10)) < 42) powerUp(p);
-      for (const it of items) if (!it.hidden && Math.hypot(player.x - it.x, player.y - (it.y - 10)) < 42) {
+      for (const p of S) if (p.role === "powerup" && !p.hidden && Math.hypot(player.x - p.x, player.y - (p.y - 10)) < 42 * (p.hit || 1)) powerUp(p);
+      for (const it of items) if (!it.hidden && Math.hypot(player.x - it.x, player.y - (it.y - 10)) < 42 * (it.hit || 1)) {
         it.hidden = true; got++; for (let k = 0; k < 14; k++) sparks.push({ x: it.x, y: it.y - 20, vx: (R() - 0.5) * 240, vy: -R() * 260 - 60, life: 0.6 + R() * 0.4, c: k % 2 ? "#e5d550" : "#fffbd8" });
         const total = itemTotal(); if (got >= total && win === "collect") return finishScene(); say(got >= total ? T("You found them all!", "¡Los encontraste todos!") : T(`Found ${got} of ${total}`, `Encontraste ${got} de ${total}`), 1.6);
       }
@@ -476,7 +476,8 @@
       if (ending) { if (time >= ending.at) { const to = ending.to; ending = null; return finishScene(to); } }
       else for (const g of goals) {
         if (g.fired) continue; /* a goal that doesn't finish the scene does its work once */
-        const r = g.box || [60, 60], inside = player.x > g.x - r[0] / 2 - 20 && player.x < g.x + r[0] / 2 + 20 && player.y > g.y - r[1] - 10 && player.y < g.y + 34;
+        const r = g.box || [60, 60], h = g.hit || 1, hx = (r[0] / 2 + 20) * h, cy = g.y + (34 - r[1] - 10) / 2, hy = (r[1] + 44) / 2 * h; /* the goal zone, grown or shrunk around its middle */
+        const inside = Math.abs(player.x - g.x) < hx && Math.abs(player.y - cy) < hy;
         if (!inside) continue;
         const fin = g.fin !== 0, total = itemTotal();
         if (fin && (win === "both" || win === "collect") && got < total) {
