@@ -195,11 +195,11 @@
   }
   // What one tile is for walking: "." open, "v" the Void, or what blocks it: w water, c cliff (or the stone face hanging
   // below one), f fence, l Loom wall, x a wall painted on the Collision layer. Collision paint wins: 1 always blocks,
-  // 2 is always walkable (a path through water, a gap in a fence), and the Void stays the Void unless painted walkable.
+  // 2 is always walkable (a path through water, a gap in a fence), and the Void stays the Void unless painted walkable or bridged.
   function cellKind(T, x, y) {
     const b = T.L.block ? T.get("block", x, y) : 0;
     if (b === 1) return "x"; if (b === 2) return ".";
-    if (T.get("void", x, y)) return "v";
+    if (T.get("void", x, y) && !T.get("bridge", x, y)) return "v"; /* a bridge crosses the Void as it crosses water */
     if (T.get("water", x, y) && !T.get("bridge", x, y)) return "w";
     if (T.get("cliff", x, y) >= 1) return "c";
     if (T.get("fence", x, y)) return "f";

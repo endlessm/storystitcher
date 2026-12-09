@@ -135,7 +135,7 @@
     ["#terr button[data-k=sand]", "Paint a sand path"],
     ["#terr button[data-k=dirt]", "Paint a dirt path"],
     ["#terr button[data-k=water]", "Paint water: it blocks the way"],
-    ["#terr button[data-k=bridge]", "Paint a bridge across water"],
+    ["#terr button[data-k=bridge]", "Paint a bridge across water or the Void"],
     ["#terr button[data-k=cliff]", "Paint raised ground"],
     ["#terr button[data-k=rock]", "Paint cliffs: they block the way"],
     ["#terr button[data-k=fence]", "Paint a fence: it blocks the way"],

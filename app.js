@@ -378,7 +378,7 @@ for (const b of $("brush").children) b.onclick = () => { brush = +b.dataset.v; [
 function paintAt(wx, wy, erase) {
   const cx = Math.floor(wx / CELL), cy = Math.floor(wy / CELL), n = brush, h = Math.floor((n - 1) / 2), T = P._T;
   const SURFACE = { water: { water: 1 }, land: {}, meadow: { meadow: 1 }, cliff: { cliff: 1 }, rock: { cliff: 2 }, sand: { path: 1 }, dirt: { path: 2 }, void: { void: 1 }, wood: { wood: 1 }, woodwall: { wood: 2 } };
-  const ON_TOP = { bridge: { bridge: 1, fence: 0, void: 0 }, fence: { fence: 1, bridge: 0, void: 0 } };
+  const ON_TOP = { bridge: { bridge: 1, fence: 0 }, /* a bridge keeps the water or Void under it */ fence: { fence: 1, bridge: 0, void: 0 } };
   /* the Collision layer has brushes of its own and never changes the ground; right-click with one clears collision */
   if (paintKind.startsWith("c_")) {
     const v = erase || paintKind === "c_clear" ? 0 : paintKind === "c_block" ? 1 : 2; let ch = false;
@@ -388,8 +388,9 @@ function paintAt(wx, wy, erase) {
   const kind = erase || paintKind === "erase" ? "land" : paintKind; let ch = false;
   for (let y = cy - h; y < cy - h + n; y++) for (let x = cx - h; x < cx - h + n; x++) {
     if (T.idx(x, y) < 0) continue; const want = SURFACE[kind], top = ON_TOP[kind];
-    /* bridges go over water, and onto the first land tile beside it (up, down, left or right), so they can reach the bank */
-    if (kind === "bridge" && !T.get("water", x, y) && (T.get("cliff", x, y) || ![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => T.idx(x + dx, y + dy) >= 0 && T.get("water", x + dx, y + dy)))) continue;
+    /* bridges go over water or the Void, and onto the first land tile beside it (up, down, left or right), so they can reach the bank */
+    const gap = (gx, gy) => T.idx(gx, gy) >= 0 && (T.get("water", gx, gy) || T.get("void", gx, gy));
+    if (kind === "bridge" && !gap(x, y) && (T.get("cliff", x, y) || ![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => gap(x + dx, y + dy)))) continue;
     for (const k in T.L) { if (k === "block" && kind !== "land") continue; /* ground paint leaves collision alone; the Eraser clears it */
       const v = top ? (k in top ? top[k] : T.get(k, x, y)) : (want[k] || 0); if (T.get(k, x, y) !== v) { T.set(k, x, y, v); ch = true; } }
   }
