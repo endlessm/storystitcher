@@ -50,7 +50,7 @@ function serial(p = P) { if (p === P && P.scenes) flushScene(); const o = {}; fo
 // ---------- scenes ----------
 // A game is a list of scenes. P is always the scene being edited, with the game's own settings (team, title, story) on
 // it too; P.scenes keeps every scene's saved copy, refreshed from P whenever the game is saved or another scene opens.
-const GAME_KEYS = ["id", "team", "title", "intro", "winText", "imports", "scenes", "sceneId", "abilities"];
+const GAME_KEYS = ["id", "team", "title", "intro", "winText", "imports", "scenes", "sceneId", "abilities", "repelReach"];
 function sceneData(p = P) { const o = {}; for (const k in p) if (k[0] !== "_" && !GAME_KEYS.includes(k)) o[k] = p[k]; o.terrain = p._T.toJSON(); return JSON.parse(JSON.stringify(o)); }
 function ensureScenes() { if (!P.scenes || !P.scenes.length) { P.sceneId = P.sceneId || "s_" + uidOf(); P.scenes = [{ id: P.sceneId }]; } if (!P.sceneName) P.sceneName = "Scene " + (sceneIndex() + 1); }
 const sceneIndex = (id = P.sceneId) => (P.scenes ? Math.max(0, P.scenes.findIndex((r) => r.id === id)) : 0);
@@ -267,6 +267,7 @@ function draw() {
       if (role === "goal") { const a = A.get(l.asset), sc = l.scale || 1, bw = a ? a.w * sc * 0.8 : 60, bh = a ? a.h * sc * 0.6 : 60, hx = (bw / 2 + 20) * h, cy = l.y + (34 - bh - 10) / 2, hy = (bh + 44) / 2 * h; ctx.rect((l.x - hx) * z, (cy - hy) * z, hx * 2 * z, hy * 2 * z); }
       else ctx.arc(l.x * z, (l.y - 10) * z, 42 * h * z, 0, 7);
       ctx.fill(); ctx.stroke(); ctx.setLineDash([]); }
+    if (role === "player" && sel === l.id && (abilitiesOf().includes("repel") || P.layers.some((o) => roleOf(o) === "powerup" && o.give === "repel"))) { ctx.strokeStyle = "rgba(70,151,172,.9)"; ctx.fillStyle = "rgba(70,151,172,.08)"; ctx.lineWidth = 2 * d; ctx.setLineDash([3 * d, 5 * d]); ctx.beginPath(); ctx.arc(l.x * z, l.y * z, CELL * 1.6 * repelReachOf() * z, 0, 7); ctx.fill(); ctx.stroke(); ctx.setLineDash([]); }
     if (role === "player" && sel === l.id && abilitiesOf().includes("grapple")) { const rr = (abilitiesOf().includes("longer") ? 400 : 200) * z; ctx.strokeStyle = "rgba(240,168,48,.85)"; ctx.lineWidth = 2 * d; ctx.setLineDash([6 * d, 5 * d]); ctx.beginPath(); ctx.arc(l.x * z, (l.y - 26) * z, rr, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
     if (role === "scenery" || !showLabels) continue;
     const txt = tr(ROLE[role].badge) + (role === "friend" && l.say ? " …" : "") + (role === "friend" && (l.then || l.show || l.hide || l.fin === true || l.msg != null) ? " ✦" : "") + (role === "door" ? (l.to && sceneNameOf(l.to) ? " → " + sceneNameOf(l.to) : " → ?") : ""), f = `800 ${11 * d}px Nunito`; ctx.font = f;
@@ -506,7 +507,8 @@ function folderTile(name, items, onclick) {
 // ---------- kits: pieces that work together, each going in with its own role and settings ----------
 // The Grappling Hook kit: Threadbare's Power-up Thread (gives the hook), a Needle (the thread goes through it) and a Pin
 // (the player is pulled to it). It sits at the top of the Assets tab for every role.
-const KITS = [{ name: "Grappling Hook kit", note: "Everything for the grappling hook. The Power-up Thread gives it to the player, Pins pull the player across water and the Void, and Needles let the thread through so it can turn corners.",
+const KITS = [{ name: "Repel kit", note: "The Power-up Button gives the player Repel, as in Threadbare: press Space to blow enemies away. How far the repel reaches is set for the whole game, in the Player settings or on the power-up.",
+  pieces: [{ k: "v_45bcf8ae2f", role: "powerup", set: { give: "repel" }, label: "Power-up Button", what: "Gives Repel" }] }, { name: "Grappling Hook kit", note: "Everything for the grappling hook. The Power-up Thread gives it to the player, Pins pull the player across water and the Void, and Needles let the thread through so it can turn corners.",
   pieces: [{ k: "v_d2f421b72e", role: "powerup", set: { give: "grapple" }, label: "Power-up Thread", what: "Gives the grappling hook" }, { k: "v_c3388776f8", role: "scenery", set: { hook: 1 }, label: "Pin", what: "Pulls the player to it" }, { k: "needle", role: "scenery", set: { hook: 2 }, label: "Needle", what: "The thread goes through it" }] }];
 const kitItems = (kit) => kit.pieces.map((p) => A.get("game:" + p.k)).filter(Boolean);
 function addKitPiece(p, x, y) { const id = "game:" + p.k; if (!A.get(id)) return; addAsset(id, p.role, x, y); const l = selected(); if (l && l.asset === id) { Object.assign(l, JSON.parse(JSON.stringify(p.set || {}))); refresh(); } }
@@ -693,7 +695,7 @@ function renderInspector() {
   bindSeg("iSpawn", (v) => { snap(); const p = spawnPresets(l, a)[v]; if (v === "below") delete l.spawn; else l.spawn = p.slice(); refresh(); });
   if ($("iHit")) { const sl = $("iHit"); sl.onpointerdown = () => snap(); sl.oninput = () => { const v = +sl.value; if (v === 1) delete l.hit; else l.hit = v; sl.previousElementSibling.querySelector(".hint").textContent = hitWord(v); redraw(); markDirty(); }; }
   if (role === "player") bindAbilities();
-  if (role === "powerup") { bindSeg("iGive", (v) => { snap(); l.give = v; refresh(); }); if ($("iPuMsg")) { $("iPuMsg").onfocus = () => snap(); $("iPuMsg").oninput = (e) => { l.msg = e.target.value; markDirty(); }; } }
+  if (role === "powerup") { bindRepelReach(); bindSeg("iGive", (v) => { snap(); l.give = v; refresh(); }); if ($("iPuMsg")) { $("iPuMsg").onfocus = () => snap(); $("iPuMsg").oninput = (e) => { l.msg = e.target.value; markDirty(); }; } }
   if ($("iHook")) $("iHook").onchange = (e) => { snap(); l.hook = e.target.checked ? (window.TBPack.defaultHook(a) || 1) : 0; refresh(); };
   bindSeg("iHookKind", (v) => { snap(); l.hook = +v; refresh(); });
   if ($("iRoute")) $("iRoute").onclick = () => setRouteMode(!(routeMode && routeKey === "path"), "path");
@@ -785,22 +787,29 @@ const hitWord = (h) => (h === 1 ? tr("Normal") : (h < 1 ? tr("Smaller") : tr("Bi
 // Games made before abilities had Repel, so a game with no list at all still has it.
 const ABILITIES = [["repel", "Repel", "Space blows enemies away"], ["grapple", "Grappling hook", "X throws a thread: aim with the mouse or the way you walk"], ["longer", "Longer thread", "The grappling hook reaches twice as far"]];
 const abilitiesOf = () => (Array.isArray(P.abilities) ? P.abilities : ["repel"]);
+// How far a repel reaches, for the whole game (P.repelReach): 1 is Threadbare's own (about 1.6 tiles).
+const repelReachOf = () => +P.repelReach || 1;
+function repelReachHTML() { const v = repelReachOf();
+  return `<div class="q"><label for="iRepelReach">${esc(tr("Repel reach"))} <span class="hint">${esc(hitWord(v))}</span></label><input type="range" id="iRepelReach" min="0.5" max="3" step="0.25" value="${v}"><span class="hint">${esc(tr("How far the repel blows, for the whole game. The dashed blue ring around the player shows it."))}</span></div>`; }
+function bindRepelReach() { const sl = $("iRepelReach"); if (!sl) return; sl.onpointerdown = () => snap(); sl.oninput = () => { const v = +sl.value; if (v === 1) delete P.repelReach; else P.repelReach = v; sl.previousElementSibling.querySelector(".hint").textContent = hitWord(v); redraw(); markDirty(); }; }
 function abilitiesHTML() {
   const have = abilitiesOf();
   return `<div class="q gtrig"><label>What can the player do?</label>${ABILITIES.map(([k, n, h]) => `<label class="gopt"><input type="checkbox" class="iAbil" data-k="${k}" ${have.includes(k) ? "checked" : ""}> ${esc(tr(n))}</label><span class="hint" style="margin-left:26px">${esc(tr(h))}</span>`).join("")}
     ${have.includes("grapple") ? `<button class="btn small kitgo" id="iOpenKit">${esc(tr("Open the Grappling Hook kit"))}</button><span class="hint">${esc(tr("Pins and Needles for the hook to catch, and a Power-up Thread."))}</span>` : ""}
-    <span class="hint">Nothing is a given. Tick abilities here for the whole game, or let players find them as Power-ups.</span></div>`;
+    <span class="hint">Nothing is a given. Tick abilities here for the whole game, or let players find them as Power-ups.</span></div>` + repelReachHTML();
 }
 function bindAbilities() {
   for (const c of document.querySelectorAll(".iAbil")) c.onchange = () => { snap(); const had = abilitiesOf().includes("grapple"), set = new Set(abilitiesOf()); if (c.checked) set.add(c.dataset.k); else set.delete(c.dataset.k); if (c.dataset.k === "longer" && c.checked) set.add("grapple"); if (c.dataset.k === "grapple" && !c.checked) set.delete("longer"); P.abilities = ABILITIES.map((x) => x[0]).filter((k) => set.has(k)); renderInspector(); redraw(); markDirty();
     if (!had && set.has("grapple") && !hasHookPoint()) { openKit("Grappling Hook kit"); toast(tr("Your player has the grappling hook! Add Pins and Needles from the Grappling Hook kit so there's something to throw it at."), 5200); } };
   if ($("iOpenKit")) $("iOpenKit").onclick = () => openKit("Grappling Hook kit");
+  bindRepelReach();
 }
 // is there anything in the game for the hook to catch (a pin or needle, in any scene)?
 const hasHookPoint = () => allLayers().some((l) => roleOf(l) === "scenery" && (l.hook == null ? window.TBPack.defaultHook(A.get(l.asset)) : +l.hook));
 function powerupHTML(l) {
   const give = l.give || "grapple", tip = { grapple: "You got the Grappling Hook!", repel: "You can Repel now!", longer: "Longer Thread!" }[give];
   return `<div class="q"><label>What does it give?</label>${seg("iGive", [["grapple", "Grappling hook"], ["repel", "Repel"], ["longer", "Longer thread"]], give)}<span class="hint">The player keeps it for the rest of the game, even after being caught.</span></div>
+    ${give === "repel" ? repelReachHTML() : ""}
     <div class="q"><label for="iPuMsg">What players see when they pick it up</label><textarea id="iPuMsg" maxlength="200" placeholder="${esc(tr(tip))}">${esc(l.msg || "")}</textarea><span class="hint">Leave it empty and they're told what it does and which key to press.</span></div>`;
 }
 // A grapple point (scenery): Threadbare's pins pull the player to them; its needles let the thread through.

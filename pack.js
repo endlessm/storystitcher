@@ -163,6 +163,7 @@
     for (const an of anims) delete an.k;
     return {
       v: 2, kind: "threadbare-storystitcher", gid: P0.id || "", /* the game's own id: the village tells games apart by it, never by name */ lang: global.TBi18n ? global.TBi18n.lang : "en", /* the game's own words (Caught!, the win card) in the team's language */ team: P0.team || "", title: P0.title || "", intro: P0.intro || "", winText: P0.winText || "",
+      repelReach: +P0.repelReach && +P0.repelReach !== 1 ? Math.max(0.5, Math.min(3, +P0.repelReach)) : undefined, /* how far a repel blows (1 = the game's own) */
       abilities: Array.isArray(P0.abilities) ? P0.abilities.filter((k) => ["repel", "grapple", "longer"].includes(k)) : undefined, /* what the player can do from the start; none given means Repel, for games made before */
       frames, anims, ink: inkFrames || undefined, blow, cone, mark, scenes, made: new Date().toISOString(), atlas: opts.dataURLs ? atlas.toDataURL("image/png") : atlas,
     };

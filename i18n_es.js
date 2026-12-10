@@ -556,3 +556,10 @@ TBi18n.add({ /* where players come out of a portal */
   "When players arrive in this scene through this portal, they appear at the OUT marker. Pick a side, or drag the marker anywhere on the world.": "Cuando los jugadores llegan a esta escena por este portal, aparecen en la marca SALIDA. Elige un lado, o arrastra la marca a cualquier sitio del mundo.",
   "Players come out of this portal here": "Los jugadores salen de este portal por aquí",
 });
+TBi18n.add({ /* the Repel kit and repel reach */
+  "Repel kit": "Kit de Repeler", "Repel Kit": "Kit de Repeler", "Power-up Button": "Potenciador Botón", "Gives Repel": "Da Repeler",
+  "The Power-up Button gives the player Repel, as in Threadbare: press Space to blow enemies away. How far the repel reaches is set for the whole game, in the Player settings or on the power-up.": "El Potenciador Botón le da al jugador Repeler, como en Threadbare: pulsa Espacio para apartar a los enemigos de un soplido. Lo lejos que llega se ajusta para todo el juego, en los ajustes del Jugador o en el potenciador.",
+  "Repel reach": "Alcance de Repeler",
+  "How far the repel blows, for the whole game. The dashed blue ring around the player shows it.": "Lo lejos que sopla Repeler, para todo el juego. El anillo azul discontinuo alrededor del jugador lo muestra.",
+  "Drag to change how far the repel blows": "Arrastra para cambiar lo lejos que sopla Repeler",
+});

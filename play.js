@@ -508,9 +508,10 @@
       if (wait) { state = "caught"; caughtUntil = time + wait; } else resetRun();
     }
     // Repel: InkDrinkers and MemoryMoths close by are beaten (as in the game); Storyvores can't be.
+    const REACH = +pkg.repelReach || 1; /* how far the repel blows, set for the game */
     function repel() {
       for (const e of enemies) {
-        if (e.dead || !e.beat || Math.hypot(player.x - e.x, player.y - e.y) > CELL * 1.6) continue;
+        if (e.dead || !e.beat || Math.hypot(player.x - e.x, player.y - e.y) > CELL * 1.6 * REACH) continue;
         e.dead = true; e.moving = false; act(e, "defeat");
         for (let k = 0; k < 12; k++) sparks.push({ x: e.x, y: e.y - 30, vx: (R() - 0.5) * 220, vy: -R() * 220 - 40, life: 0.5 + R() * 0.3, c: k % 2 ? "#161c2e" : "#846ec1" });
       }
@@ -629,7 +630,7 @@
       blobs.push({ x: mx + dx * 20, y: my + dy * 20, vx: dx * 100, vy: dy * 100, t: 0, life: 0, dur: 5, tint: e.ink.tint.join(","), follow: e.ink.follow, any: e.ink.any, off: e.ink.off, rep: false, emit: 0 });
     }
     function repelInk() {
-      const px = player.x, py = player.y - 24, reach = 20 + 130 * Math.min(1, Math.max(0, (player.repT - 0.3) / 0.3)); /* the air stream grows from 20 to 150 */
+      const px = player.x, py = player.y - 24, reach = (20 + 130 * Math.min(1, Math.max(0, (player.repT - 0.3) / 0.3))) * REACH; /* the air stream grows from 20 to 150, times the game's reach */
       /* any blot can be sent back again and again; each press of Space pushes a blot once */
       for (const b of blobs) { if (b.gone || b.repN === player.repN) continue; let dx = b.x - px, dy = b.y - py; const d = Math.hypot(dx, dy); if (d > reach) continue;
         dx /= d || 1; dy /= d || 1; b.vx = dx * 333; b.vy = dy * 333; b.rep = true; b.repN = player.repN; blobHit(b); }
@@ -755,7 +756,7 @@
     // The repel's air stream: a ring growing from the player, added as light, fading in and out.
     function drawBlow() {
       const t = player && player.repT; if (t == null || t < 0.3 || t > 0.6 || pkg.blow == null) return;
-      const k = (t - 0.3) / 0.3, sc = 0.12577 + 0.87423 * k, a = t < 0.5 ? 0.456 * (t - 0.3) / 0.2 : 0.456 * (0.6 - t) / 0.1, [fx, fy, fw, fh] = frames[pkg.blow];
+      const k = (t - 0.3) / 0.3, sc = (0.12577 + 0.87423 * k) * REACH, a = t < 0.5 ? 0.456 * (t - 0.3) / 0.2 : 0.456 * (0.6 - t) / 0.1, [fx, fy, fw, fh] = frames[pkg.blow];
       ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = Math.max(0, a); ctx.translate(player.x, player.y - 24); ctx.scale(sc, sc);
       ctx.drawImage(pkg._atlas, fx, fy, fw, fh, -fw / 2, -fh / 2, fw, fh); ctx.restore();
     }

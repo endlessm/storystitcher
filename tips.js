@@ -83,6 +83,7 @@
     ["#showColl", "Tint every tile players can't walk on"],
     ["#iOpenKit", "Open the Grappling Hook kit in the Assets tab"],
     ["#iHit", "Drag to make the zone bigger or smaller"],
+    ["#iRepelReach", "Drag to change how far the repel blows"],
     ["#iSpawn button", "Players come out of this portal here"],
     [".iAbil[data-k=repel]", "The player can repel from the start (Space)"],
     [".iAbil[data-k=grapple]", "The player has the grappling hook from the start (X)"],
