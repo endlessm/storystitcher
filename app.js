@@ -390,7 +390,16 @@ cv.addEventListener("drop", (e) => { e.preventDefault(); const id = e.dataTransf
   const kp = e.dataTransfer.getData("text/x-kit"); if (kp) { try { const p = JSON.parse(kp); addKitPiece(p, wx, wy); return; } catch (err) { } }
   addAsset(id, addRole, wx, wy); });
 
-function setTool(t) { tool = t; $("toolMove").classList.toggle("primary", t === "move"); cv.style.cursor = t === "paint" ? "crosshair" : "default"; if (t === "paint" && routeMode) setRouteMode(false); redraw(); }
+function setTool(t) { const was = tool; tool = t; $("toolMove").classList.toggle("primary", t === "move"); cv.style.cursor = t === "paint" ? "crosshair" : "default"; if (t === "paint" && routeMode) setRouteMode(false); syncTilePanel(); if (was === "paint" && t !== "paint") renderInspector(); redraw(); }
+// While painting tiles, the right panel holds the tile settings (brush size, collision, the Void, the mood), as it holds
+// a piece's settings while one is selected; the Tiles tab on the left keeps only the tiles to pick from.
+function syncTilePanel() {
+  const on = tool === "paint" && !!P; $("tileInsp").hidden = !on; $("insp").hidden = on;
+  if (!on) return;
+  const b = document.querySelector("#terr button.on, #coll button.on"), sw = b && b.querySelector("i");
+  $("tiSw").style.background = sw ? sw.style.background : "#ddd"; $("tiSw").style.backgroundSize = "cover";
+  $("tiName").textContent = b ? b.textContent.trim() : tr("Tiles"); $("rTitle").textContent = tr("Tiles"); $("rOpen").textContent = tr("Settings");
+}
 $("toolFlip").onclick = () => flipSel();
 $("toolMove").onclick = () => setTool("move");
 // the labels over pieces (YOU, FRIEND, GOAL…) and edges can be hidden while editing; players never see them anyway
@@ -585,6 +594,7 @@ function checklist() {
   return `<div class="check">${rows.map(([ok, t]) => `<span class="${ok ? "ok" : ""}"><i>${ok ? "✓" : ""}</i>${esc(t)}</span>`).join("")}</div>`;
 }
 function renderInspector() {
+  if (tool === "paint") return syncTilePanel(); /* the tile settings stand in while painting */
   if (P && selLight()) return lightInspector(selLight());
   const box = $("insp"), l = selected(); $("toolFlip").disabled = !l; box.style.setProperty("--rc", l ? (ROLE[l.role] || ROLE.scenery).col : "#4697ac"); $("rTitle").textContent = l ? "This piece" : "Your game"; $("rOpen").textContent = l ? "Piece settings" : "Game settings";
   if (!P) { box.innerHTML = ""; return; }

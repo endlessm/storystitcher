@@ -563,3 +563,7 @@ TBi18n.add({ /* the Repel kit and repel reach */
   "How far the repel blows, for the whole game. The dashed blue ring around the player shows it.": "Lo lejos que sopla Repeler, para todo el juego. El anillo azul discontinuo alrededor del jugador lo muestra.",
   "Drag to change how far the repel blows": "Arrastra para cambiar lo lejos que sopla Repeler",
 });
+TBi18n.add({ /* tile settings in the right panel */
+  "Pick a tile, then paint on the world. Brush size, collision and the scene's mood are in the settings on the right.": "Elige una casilla y pinta en el mundo. El tamaño del pincel, las colisiones y el ambiente de la escena están en los ajustes de la derecha.",
+  "Click or drag on the world to paint. Right-click rubs out.": "Haz clic o arrastra en el mundo para pintar. El clic derecho borra.",
+});

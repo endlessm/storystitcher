@@ -165,7 +165,7 @@ details.more summary{cursor:pointer;font-weight:800;color:var(--teal-dk);font-si
 .insp{padding:12px;display:flex;flex-direction:column;gap:12px}
 .ihead{display:flex;align-items:center;gap:10px}
 .ihead canvas{width:56px;height:56px;image-rendering:pixelated;background:color-mix(in srgb,var(--rc,var(--sw-blue)) 18%,#fff);border:2px solid color-mix(in srgb,var(--rc,var(--sw-blue)) 50%,#fff);border-radius:10px;flex:none}
-.ihead b{font:600 17px Fredoka;display:block;line-height:1.15}.ihead small{color:var(--muted);font-size:12.5px}
+.ihead b{font:600 17px Fredoka;display:block;line-height:1.15}.tsw{width:56px;height:56px;flex:none;border-radius:10px;border:2px solid #9fd0dc;background-size:cover;image-rendering:pixelated}.tileinsp[hidden],.insp[hidden]{display:none}.ihead small{color:var(--muted);font-size:12.5px}
 .pill{display:inline-block;color:var(--ink);font:800 11px Nunito;letter-spacing:.02em;border-radius:99px;padding:2px 9px}
 .rolepick{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
 .rolepick button{border:2px solid color-mix(in srgb,var(--c) 45%,#fff);background:color-mix(in srgb,var(--c) 14%,#fff);color:var(--ink);border-radius:9px;padding:6px 2px;font-weight:800;font-size:12.5px;min-height:38px}
@@ -258,16 +258,9 @@ html[lang=es] .roles{grid-template-columns:repeat(3,1fr)} /* the Spanish role na
     <div class="pane" id="pGround"><div class="ground">
       <h3>Paint the ground</h3>
       <div class="terr" id="terr"></div>
-      <div><label class="hint" style="font-weight:800;font-size:13.5px">Brush size</label><div class="seg" id="brush"><button data-v="1" class="on">Small</button><button data-v="2">Medium</button><button data-v="3">Large</button></div></div>
       <h3>Collision</h3>
       <div class="terr" id="coll"></div>
-      <label class="collshow"><input type="checkbox" id="showColl"> Show where you can't walk</label>
-      <div class="note">Paint a <b>Wall</b> to block a tile without drawing anything: the edge of a pond, the side of a house, a secret passage closed off. Paint <b>Walkable</b> to let players through where the ground would block them, like shallow water or a gap in a fence. <b>No collision</b> (or right-click) takes collision paint away. Players never see this layer.</div>
-      <div class="note"><b>Water, cliffs, fences and Loom walls</b> block the way. Bridges let you cross water or the Void, and can start on the tile beside it.</div>
-      <div><label class="hint" style="font-weight:800;font-size:13.5px">The Void in this scene</label><div class="seg" id="voidMode"><button data-v="0" class="on">Blocks the way</button><button data-v="1">Unweaves the player</button></div>
-      <span class="hint" style="display:block;margin-top:4px">Blocks the way: like water, players can't step onto it. Unweaves the player: they can walk in, and it sends them back to the start.</span></div>
-      <h3>Mood</h3>
-      <div class="f" style="margin:0"><label for="sTime">Time</label><select id="sTime"></select><label for="sWeather">Weather</label><select id="sWeather"></select><label for="sRegion">Land</label><select id="sRegion"></select></div>
+      <span class="hint">Pick a tile, then paint on the world. Brush size, collision and the scene's mood are in the settings on the right.</span>
     </div></div>
     <div class="pane" id="pMake"><div class="makers">
       <section class="maker"><h3>Add a light</h3><div class="lkinds" id="lightAdd"></div><span class="hint" style="display:block;margin-top:6px">Drag its round handle to move it. Lights glow brightest at dusk and night (Time, in the Tiles tab).</span></section>
@@ -295,7 +288,18 @@ html[lang=es] .roles{grid-template-columns:repeat(3,1fr)} /* the Spanish role na
       <div id="playwrap"><canvas id="playcv"></canvas><div class="playhint">Arrow keys or WASD to move · Shift to run · Space to talk or repel · X to grapple · Esc to stop</div></div>
     </div>
   </main>
-  <aside class="panel right"><div class="drawerbar"><span id="rTitle">Settings</span><button class="btn small" id="rClose">Close</button></div><div class="insp" id="insp"></div></aside>
+  <aside class="panel right"><div class="drawerbar"><span id="rTitle">Settings</span><button class="btn small" id="rClose">Close</button></div><div class="insp" id="insp"></div><div class="insp tileinsp" id="tileInsp" hidden>
+      <div class="ihead"><span class="tsw" id="tiSw"></span><div><b id="tiName">Tiles</b><span class="pill" style="background:#4697ac">Tiles</span><small style="display:block">Click or drag on the world to paint. Right-click rubs out.</small></div></div>
+      <div class="q"><label>Brush size</label><div class="seg" id="brush"><button data-v="1" class="on">Small</button><button data-v="2">Medium</button><button data-v="3">Large</button></div></div>
+      <div class="q"><label>Collision</label><label class="collshow"><input type="checkbox" id="showColl"> Show where you can't walk</label>
+      <div class="note">Paint a <b>Wall</b> to block a tile without drawing anything: the edge of a pond, the side of a house, a secret passage closed off. Paint <b>Walkable</b> to let players through where the ground would block them, like shallow water or a gap in a fence. <b>No collision</b> (or right-click) takes collision paint away. Players never see this layer.</div></div>
+      <div class="q"><div class="note"><b>Water, cliffs, fences and Loom walls</b> block the way. Bridges let you cross water or the Void, and can start on the tile beside it.</div>
+      </div>
+      <div class="q"><label>The Void in this scene</label><div class="seg" id="voidMode"><button data-v="0" class="on">Blocks the way</button><button data-v="1">Unweaves the player</button></div>
+      <span class="hint" style="display:block;margin-top:4px">Blocks the way: like water, players can't step onto it. Unweaves the player: they can walk in, and it sends them back to the start.</span></div>
+      <div class="q"><label>Mood</label>
+      <div class="f" style="margin:0"><label for="sTime">Time</label><select id="sTime"></select><label for="sWeather">Weather</label><select id="sWeather"></select><label for="sRegion">Land</label><select id="sRegion"></select></div></div>
+    </div></aside>
 </div>
 <div class="modal" id="mWelcome"><div class="box">
   <div style="display:flex;justify-content:flex-end;margin:-8px -6px 4px 0"><span class="langsw" data-lang-toggle></span></div>
@@ -347,8 +351,8 @@ html[lang=es] .roles{grid-template-columns:repeat(3,1fr)} /* the Spanish role na
   <div class="row"><button class="btn primary" id="hClose">Got it</button></div>
 </div></div>
 <div class="toast" id="toast"></div>
-<script src="config.js?v=20261210a"></script>
-<script src="i18n.js?v=20261210a"></script><script src="i18n_es.js?v=20261210a"></script>
-<script src="gen.js?v=20261210a"></script><script src="render.js?v=20261210a"></script><script src="export.js?v=20261210a"></script><script src="assets.js?v=20261210a"></script><script src="library.js?v=20261210a"></script><script src="makers.js?v=20261210a"></script><script src="play.js?v=20261210a"></script><script src="pack.js?v=20261210a"></script><script src="app.js?v=20261210a"></script><script src="tips.js?v=20261210a"></script><script src="views.js?v=20261210a"></script>
+<script src="config.js?v=20261210b"></script>
+<script src="i18n.js?v=20261210b"></script><script src="i18n_es.js?v=20261210b"></script>
+<script src="gen.js?v=20261210b"></script><script src="render.js?v=20261210b"></script><script src="export.js?v=20261210b"></script><script src="assets.js?v=20261210b"></script><script src="library.js?v=20261210b"></script><script src="makers.js?v=20261210b"></script><script src="play.js?v=20261210b"></script><script src="pack.js?v=20261210b"></script><script src="app.js?v=20261210b"></script><script src="tips.js?v=20261210b"></script><script src="views.js?v=20261210b"></script>
 </body>
 </html>
