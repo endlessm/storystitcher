@@ -14,6 +14,7 @@
     ["[data-lang-toggle] button[data-l=en]", "Show StoryStitcher in English"],
     ["[data-lang-toggle] button[data-l=es]", "Show StoryStitcher in Spanish"],
     ["#mDownload", "Save your game as one file you can open in any browser"],
+    ["#mGodot", "Every scene as a Threadbare StoryQuest for Godot 4.7: the game's own tiles, characters and enemies, ready to keep editing and publish"],
     ["#mHelp", "Keys, roles and tips"],
     ["#mVillage", "Open the village in a new tab"],
     ["#mNew", "Clear this computer for the next team"],

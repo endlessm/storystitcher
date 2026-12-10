@@ -190,7 +190,7 @@ TBi18n.add({
   "Sending isn't switched on in this copy. Ask a facilitator for help.": "El envío no está activado en esta copia. Pide ayuda a una persona facilitadora.",
   "The village didn't answer, so the internet may be down. <b>We saved your game on this computer</b>: ask a facilitator to collect it.": "La aldea no respondió; puede que no haya internet. <b>Guardamos tu juego en esta computadora</b>: pide a una persona facilitadora que lo recoja.",
   "The village didn't answer, so the internet may be down. Ask a facilitator for help.": "La aldea no respondió; puede que no haya internet. Pide ayuda a una persona facilitadora.",
-  "Couldn't pack the game: {e}": "No se pudo empaquetar el juego: {e}", "Packing your game…": "Empaquetando tu juego…", "Saved. Open the file in any browser to play.": "Guardado. Abre el archivo en cualquier navegador para jugar.",
+  "Couldn't pack the game: {e}": "No se pudo empaquetar el juego: {e}", "Packing your game…": "Empaquetando tu juego…", "Save as a Godot project": "Guardar como proyecto de Godot", "A Threadbare StoryQuest to keep building in Godot": "Una StoryQuest de Threadbare para seguir construyendo en Godot", "Making your Godot project…": "Preparando tu proyecto de Godot…", "Saved. Unzip it into the Threadbare project and open it in Godot 4.7. The README inside shows how.": "Guardado. Descomprímelo en el proyecto de Threadbare y ábrelo en Godot 4.7. El README de dentro explica cómo.", "Couldn't make the Godot project: {e}": "No se pudo preparar el proyecto de Godot: {e}", "Saved. Open the file in any browser to play.": "Guardado. Abre el archivo en cualquier navegador para jugar.",
   "Start a new game?": "¿Empezar un juego nuevo?", "This clears the game on this computer so the next team can start fresh. Send or download it first if you want to keep it.": "Esto borra el juego de esta computadora para que el siguiente equipo empiece de cero. Envíalo o descárgalo antes si quieres conservarlo.",
   "Yes, clear it": "Sí, borrarlo",
   // help
@@ -296,7 +296,7 @@ TBi18n.add({ /* tooltips */
   "Send your game to the village so everyone can play it on the big screen": "Envía tu juego a la aldea para que todos puedan jugarlo en la pantalla grande",
   "More: download, help, the village, start again": "Más: descargar, ayuda, la aldea, empezar de nuevo",
   "Show StoryStitcher in English": "Ver StoryStitcher en inglés", "Show StoryStitcher in Spanish": "Ver StoryStitcher en español",
-  "Save your game as one file you can open in any browser": "Guarda tu juego como un archivo que se abre en cualquier navegador",
+  "Save your game as one file you can open in any browser": "Guarda tu juego como un archivo que se abre en cualquier navegador", "Every scene as a Threadbare StoryQuest for Godot 4.7: the game's own tiles, characters and enemies, ready to keep editing and publish": "Cada escena como una StoryQuest de Threadbare para Godot 4.7: las baldosas, personajes y enemigos del propio juego, lista para seguir editando y publicar",
   "Keys, roles and tips": "Teclas, papeles y consejos", "Open the village in a new tab": "Abre la aldea en una pestaña nueva",
   "Clear this computer for the next team": "Deja este ordenador listo para el siguiente equipo",
   "Characters, creatures and things to put in your world": "Personajes, criaturas y cosas para poner en tu mundo",

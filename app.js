@@ -528,7 +528,7 @@ function kitTile(p) {
   return d;
 }
 // Opens a kit in the Assets tab (the player's settings send people here when they tick the grappling hook).
-function openKit(name) { if (addRole === "enemy") { addRole = "scenery"; renderRoles(); } showTab("add"); if (narrowL()) drawer("l", true); libQ = ""; if ($("q")) $("q").value = ""; libPath = ["kit:" + name]; renderLibrary(); const g = $("libgrid"); if (g) { g.classList.remove("flash"); void g.offsetWidth; g.classList.add("flash"); } }
+function openKit(name) { if (addRole !== "powerup") { addRole = "powerup"; renderRoles(); } showTab("add"); if (narrowL()) drawer("l", true); libQ = ""; if ($("q")) $("q").value = ""; libPath = ["kit:" + name]; renderLibrary(); const g = $("libgrid"); if (g) { g.classList.remove("flash"); void g.offsetWidth; g.classList.add("flash"); } }
 function renderRoles() {
   const box = $("roles"); box.innerHTML = "";
   for (const k of ROLE_ORDER) { const b = document.createElement("button"); b.className = "role" + (k === addRole ? " on" : ""); b.dataset.v = k; b.innerHTML = `<i style="background:${ROLE[k].col}">${k === "item" ? "★" : k === "door" ? "◎" : k === "powerup" ? "✦" : tr(ROLE[k].name)[0]}</i>${ROLE[k].name}`; b.onclick = () => { addRole = k; libPath = []; renderRoles(); renderLibrary(); }; box.appendChild(b); }
@@ -567,7 +567,6 @@ function renderLibrary() {
   }
   if (!libPath.length) {
     const pk = folderTile(PICKS, [...made, ...picks], () => { libPath = [PICKS]; renderLibrary(); }); pk.classList.add("big", "picks"); g.appendChild(pk);
-    for (const kit of KITS) { const items = kitItems(kit); if (!items.length) continue; const t = folderTile(kit.name, items, () => { libPath = ["kit:" + kit.name]; renderLibrary(); }); t.classList.add("big", "kit"); g.appendChild(t); }
     for (const f of tops.sort((a, b) => (window.TBLibrary.ORDER.indexOf(a) + 99) % 99 - (window.TBLibrary.ORDER.indexOf(b) + 99) % 99)) { const items = Object.values(tree[f]).flat(); if (items.length) g.appendChild(folderTile(f, items, () => { libPath = [f]; renderLibrary(); })); }
     return;
   }
@@ -1020,6 +1019,18 @@ async function saveFile(name, blob) {
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return true;
 }
 async function gameHTML() { const pkg = window.TBPack.build(P, A, { dataURLs: true }); return window.TBPack.toHTML(pkg); }
+// The whole game as a Threadbare StoryQuest folder, to unzip into the Threadbare project and keep building in Godot.
+async function godotProject() {
+  if (game) stopGame();
+  const v = (document.querySelector('script[src*="godot.js"]') || { src: "" }).src.split("v=")[1] || "";
+  const out = await window.TBGodot.questZip(P, A, { projectJSON: JSON.stringify(serial()), v });
+  return out;
+}
+$("mGodot").onclick = async () => {
+  try { toast("Making your Godot project…", 8000); const out = await godotProject(); await saveFile(out.name + "_threadbare_storyquest.zip", out.blob);
+    toast("Saved. Unzip it into the Threadbare project and open it in Godot 4.7. The README inside shows how.", 6000); }
+  catch (e) { toast("Couldn't make the Godot project: " + (e.message || e)); }
+};
 $("mDownload").onclick = async () => { try { toast("Packing your game…"); const html = await gameHTML(); await saveFile(fileBase() + ".html", new Blob([html], { type: "text/html" })); toast("Saved. Open the file in any browser to play."); } catch (e) { toast("Couldn't pack the game: " + (e.message || e)); } };
 $("bSend").onclick = () => {
   if (game) stopGame();
