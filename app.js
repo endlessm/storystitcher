@@ -593,10 +593,12 @@ function checklist() {
   const rows = [[has("player"), "A player to move"], [has("goal") || items > 0, "A goal or things to collect"], [has("enemy"), "Something in the way (an enemy)"], [L.some((l) => roleOf(l) === "friend" && l.say), "A friend with something to say"], [!!P.title, "A name for your game"]];
   return `<div class="check">${rows.map(([ok, t]) => `<span class="${ok ? "ok" : ""}"><i>${ok ? "✓" : ""}</i>${esc(t)}</span>`).join("")}</div>`;
 }
+// Text on a coloured button: white on dark colours (the theme blue, red, purple…), ink on light ones (yellow, mint…).
+function inkOn(c) { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || "").trim()); if (!m) return "#fff"; const n = parseInt(m[1], 16), ch = [n >> 16, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); const L = 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]; return L < 0.4 ? "#fff" : "#161c2e"; }
 function renderInspector() {
   if (tool === "paint") return syncTilePanel(); /* the tile settings stand in while painting */
   if (P && selLight()) return lightInspector(selLight());
-  const box = $("insp"), l = selected(); $("toolFlip").disabled = !l; box.style.setProperty("--rc", l ? (ROLE[l.role] || ROLE.scenery).col : "#4697ac"); $("rTitle").textContent = l ? "This piece" : "Your game"; $("rOpen").textContent = l ? "Piece settings" : "Game settings";
+  const box = $("insp"), l = selected(); $("toolFlip").disabled = !l; box.style.setProperty("--rc", l ? (ROLE[l.role] || ROLE.scenery).col : "#4697ac"); box.style.setProperty("--rct", inkOn(l ? (ROLE[l.role] || ROLE.scenery).col : "#4697ac")); $("rTitle").textContent = l ? "This piece" : "Your game"; $("rOpen").textContent = l ? "Piece settings" : "Game settings";
   if (!P) { box.innerHTML = ""; return; }
   if (!l) {
     const many = P.scenes && P.scenes.length > 1, others = many ? P.scenes.filter((r) => r.id !== P.sceneId) : [], idx = sceneIndex();
@@ -657,8 +659,8 @@ function renderInspector() {
     return;
   }
   const a = A.get(l.asset), role = roleOf(l), R0 = ROLE[role];
-  let html = `<div class="ihead"><canvas id="iThumb" width="56" height="56"></canvas><div><b>${esc(pretty(a || {}))}</b><span class="pill" style="background:${R0.col}">${esc(R0.name)}</span></div></div>
-    <div class="q"><label>What is it in your game?</label><div class="rolepick" id="iRole">${ROLE_ORDER.map((k) => `<button data-v="${k}" class="${k === role ? "on" : ""}" style="--c:${ROLE[k].col}">${ROLE[k].name}</button>`).join("")}</div><span class="hint">${esc(R0.hint)}</span></div>`;
+  let html = `<div class="ihead"><canvas id="iThumb" width="56" height="56"></canvas><div><b>${esc(pretty(a || {}))}</b><span class="pill" style="background:${R0.col};color:${inkOn(R0.col)}">${esc(R0.name)}</span></div></div>
+    <div class="q"><label>What is it in your game?</label><div class="rolepick" id="iRole">${ROLE_ORDER.map((k) => `<button data-v="${k}" class="${k === role ? "on" : ""}" style="--c:${ROLE[k].col};--ct:${inkOn(ROLE[k].col)}">${ROLE[k].name}</button>`).join("")}</div><span class="hint">${esc(R0.hint)}</span></div>`;
   if (role === "player") html += `<div class="q"><label>How fast?</label>${seg("iSpeed", [["slow", "Slow"], ["normal", "Normal"], ["fast", "Fast"]], l.speed || "normal")}</div>` + abilitiesHTML();
   if (role === "powerup") html += powerupHTML(l);
   if (role === "friend") html += friendHTML(l);
@@ -739,7 +741,7 @@ const LIGHT_COLS = [["Warm", [255, 200, 110]], ["Fire", [255, 140, 50]], ["Gold"
 const hexOf = (c) => "#" + c.map((v) => v.toString(16).padStart(2, "0")).join("");
 function lightInspector(l) {
   const box = $("insp"), k = R.LIGHT_KINDS[l.kind] || R.LIGHT_KINDS.lantern, col = l.colour || k.c, size = l.size == null ? k.size : l.size, en = l.energy == null ? k.e : l.energy, fl = l.flicker == null ? k.f : l.flicker;
-  $("toolFlip").disabled = true; box.style.setProperty("--rc", hexOf(col)); $("rTitle").textContent = "This light"; $("rOpen").textContent = "Light settings";
+  $("toolFlip").disabled = true; box.style.setProperty("--rc", hexOf(col)); box.style.setProperty("--rct", inkOn(hexOf(col))); $("rTitle").textContent = "This light"; $("rOpen").textContent = "Light settings";
   const T = G.TIMES[P.time] || {}, dark = T.lights > 0;
   box.innerHTML = `<div class="ihead"><span class="lsw big" style="background:${hexOf(col)}"></span><div><b>${esc(tr(k.name))}</b><span class="pill" style="background:#e5d550">${esc(tr("Light"))}</span></div></div>
     <div class="q"><label>What kind of light?</label><div class="lkinds" id="lKind">${Object.entries(R.LIGHT_KINDS).map(([id, v]) => `<button data-v="${id}" class="${id === (l.kind || "lantern") ? "on" : ""}"><i style="background:${hexOf(v.c)}"></i>${esc(tr(v.name))}</button>`).join("")}</div><span class="hint">Picking a kind sets its colour, size and flicker. Change them below.</span></div>

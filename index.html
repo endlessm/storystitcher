@@ -91,7 +91,7 @@ html[lang=es] .tabs button{flex:auto;font-size:15px;padding:8px 2px} /* "Herrami
 .collshow{display:flex;gap:8px;align-items:center;font-weight:700;font-size:13.5px;margin:6px 0 2px;cursor:pointer}.collshow input{width:17px;height:17px;accent-color:#4697ac}
 .terr button.on{border-color:var(--sw-blue);background:var(--sw-butter)}
 .seg{display:flex;gap:4px}.seg button{flex:1;border:2px solid var(--line);background:#fff;border-radius:9px;padding:5px;font-size:13px;font-weight:800;min-height:38px}.insp .seg button{border-color:color-mix(in srgb,var(--rc,var(--sw-blue)) 40%,#fff);background:color-mix(in srgb,var(--rc,var(--sw-blue)) 10%,#fff)}.insp .seg button:hover{background:color-mix(in srgb,var(--rc,var(--sw-blue)) 25%,#fff)}
-.seg button.on,.insp .seg button.on{background:var(--rc,var(--teal));border-color:var(--rc,var(--teal));color:var(--ink);box-shadow:0 3px 0 color-mix(in srgb,var(--rc,var(--teal)) 70%,#000)}
+.seg button.on,.insp .seg button.on{background:var(--rc,var(--teal));border-color:var(--rc,var(--teal));color:var(--rct,#fff);box-shadow:0 3px 0 color-mix(in srgb,var(--rc,var(--teal)) 70%,#000)}
 .note{font-size:13px;color:var(--muted);background:var(--cream);border-radius:10px;padding:8px 10px}
 .note b{color:var(--ink)}
 h3{font:600 16px Fredoka;margin:0;color:var(--teal-dk)}
@@ -170,7 +170,7 @@ details.more summary{cursor:pointer;font-weight:800;color:var(--teal-dk);font-si
 .rolepick{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
 .rolepick button{border:2px solid color-mix(in srgb,var(--c) 45%,#fff);background:color-mix(in srgb,var(--c) 14%,#fff);color:var(--ink);border-radius:9px;padding:6px 2px;font-weight:800;font-size:12.5px;min-height:38px}
 .rolepick button:hover{background:color-mix(in srgb,var(--c) 30%,#fff)}
-.rolepick button.on{background:var(--c);border-color:var(--c);box-shadow:0 3px 0 color-mix(in srgb,var(--c) 70%,#000)}
+.rolepick button.on{background:var(--c);border-color:var(--c);color:var(--ct,#fff);box-shadow:0 3px 0 color-mix(in srgb,var(--c) 70%,#000)}
 .q{display:flex;flex-direction:column;gap:6px}
 .q > label{font-weight:800;font-size:14px;padding-left:8px;border-left:4px solid var(--rc,var(--sw-blue))}
 .q textarea,.q input[type=text]{border:2px solid color-mix(in srgb,var(--rc,var(--sw-blue)) 30%,#fff);border-radius:10px;padding:8px 10px;background:#fff;font-size:15px;resize:vertical}
@@ -289,7 +289,7 @@ html[lang=es] .roles{grid-template-columns:repeat(3,1fr)} /* the Spanish role na
     </div>
   </main>
   <aside class="panel right"><div class="drawerbar"><span id="rTitle">Settings</span><button class="btn small" id="rClose">Close</button></div><div class="insp" id="insp"></div><div class="insp tileinsp" id="tileInsp" hidden>
-      <div class="ihead"><span class="tsw" id="tiSw"></span><div><b id="tiName">Tiles</b><span class="pill" style="background:#4697ac">Tiles</span><small style="display:block">Click or drag on the world to paint. Right-click rubs out.</small></div></div>
+      <div class="ihead"><span class="tsw" id="tiSw"></span><div><b id="tiName">Tiles</b><span class="pill" style="background:#4697ac;color:#fff">Tiles</span><small style="display:block">Click or drag on the world to paint. Right-click rubs out.</small></div></div>
       <div class="q"><label>Brush size</label><div class="seg" id="brush"><button data-v="1" class="on">Small</button><button data-v="2">Medium</button><button data-v="3">Large</button></div></div>
       <div class="q"><label>Collision</label><label class="collshow"><input type="checkbox" id="showColl"> Show where you can't walk</label>
       <div class="note">Paint a <b>Wall</b> to block a tile without drawing anything: the edge of a pond, the side of a house, a secret passage closed off. Paint <b>Walkable</b> to let players through where the ground would block them, like shallow water or a gap in a fence. <b>No collision</b> (or right-click) takes collision paint away. Players never see this layer.</div></div>
@@ -351,8 +351,8 @@ html[lang=es] .roles{grid-template-columns:repeat(3,1fr)} /* the Spanish role na
   <div class="row"><button class="btn primary" id="hClose">Got it</button></div>
 </div></div>
 <div class="toast" id="toast"></div>
-<script src="config.js?v=20261210b"></script>
-<script src="i18n.js?v=20261210b"></script><script src="i18n_es.js?v=20261210b"></script>
-<script src="gen.js?v=20261210b"></script><script src="render.js?v=20261210b"></script><script src="export.js?v=20261210b"></script><script src="assets.js?v=20261210b"></script><script src="library.js?v=20261210b"></script><script src="makers.js?v=20261210b"></script><script src="play.js?v=20261210b"></script><script src="pack.js?v=20261210b"></script><script src="app.js?v=20261210b"></script><script src="tips.js?v=20261210b"></script><script src="views.js?v=20261210b"></script>
+<script src="config.js?v=20261210c"></script>
+<script src="i18n.js?v=20261210c"></script><script src="i18n_es.js?v=20261210c"></script>
+<script src="gen.js?v=20261210c"></script><script src="render.js?v=20261210c"></script><script src="export.js?v=20261210c"></script><script src="assets.js?v=20261210c"></script><script src="library.js?v=20261210c"></script><script src="makers.js?v=20261210c"></script><script src="play.js?v=20261210c"></script><script src="pack.js?v=20261210c"></script><script src="app.js?v=20261210c"></script><script src="tips.js?v=20261210c"></script><script src="views.js?v=20261210c"></script>
 </body>
 </html>
