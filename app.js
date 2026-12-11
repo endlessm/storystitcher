@@ -702,7 +702,7 @@ function renderInspector() {
       <span class="hint">${esc(tr(role === "goal" ? "How close the player must get to reach it. Make it bigger if it's hard to reach." : "How close the player must get to pick it up. Make it bigger for small pieces."))} ${esc(tr("The dashed outline on the world shows it."))}</span></div>`; }
   if (role === "goal") html += goalHTML(l);
   if (role === "scenery") { const solid = l.solid == null ? window.TBPack.defaultSolid(a) : l.solid; html += `<div class="q"><label><input type="checkbox" id="iSolid" ${solid ? "checked" : ""}> Blocks the way</label><span class="hint">Ticked: the player and enemies walk around it.</span></div>` + hookHTML(l, a); }
-  if (a && !a.act) { const g = R.glowOf(l, a); html += `<div class="q"><label><input type="checkbox" id="iGlow" ${g ? "checked" : ""}> Gives off light</label>${g ? seg("iGlowKind", Object.entries(R.LIGHT_KINDS).filter(([k, v]) => !v.sw && k !== "moon").map(([k, v]) => [k, v.name]), g) : ""}<span class="hint">${g ? "It glows like this, brightest at dusk and night." : "For torches, fires, lamps and anything magic. Torches, campfires and lamps glow by themselves."}</span></div>`; }
+  if (a && (!a.act || R.carriesLight(a))) { const g = R.glowOf(l, a); html += `<div class="q"><label><input type="checkbox" id="iGlow" ${g ? "checked" : ""}> Gives off light</label>${g ? seg("iGlowKind", Object.entries(R.LIGHT_KINDS).filter(([k, v]) => !v.sw && k !== "moon").map(([k, v]) => [k, v.name]), g) : ""}<span class="hint">${g ? "It glows like this, brightest at dusk and night." : (a.act ? "Its flame lights up the world around it and goes wherever it goes. Best at dusk and night." : "For torches, fires, lamps and anything magic. Torches, campfires and lamps glow by themselves.")}</span></div>`; }
   html += `<hr><div class="q"><label for="iSize">Size</label><input type="range" id="iSize" min="0.5" max="2.5" step="0.1" value="${l.scale || 1}"></div>
     <div class="row"><button class="btn" id="iFlip" title="Flip left to right (F)">⇄ Flip</button><button class="btn" id="iCopy">Copy</button></div>
     <div class="row"><button class="btn" id="iDel" style="color:#bb455c">Remove</button><button class="btn" id="iDone">Done</button></div>`;
@@ -740,7 +740,7 @@ function renderInspector() {
   if ($("iSightR")) { $("iSightR").onpointerdown = () => snap(); $("iSightR").oninput = (e) => { l.sightRange = +e.target.value; e.target.previousElementSibling.querySelector(".hint").textContent = l.sightRange + " tiles"; redraw(); markDirty(); }; }
   bindSeg("iNotice", (v) => { snap(); l.notice = +v; refresh(); });
   bindSeg("iSeen", (v) => { snap(); l.seen = v; refresh(); });
-  if ($("iGlow")) $("iGlow").onchange = (e) => { snap(); const auto = R.glowOf({ ...l, glow: undefined }, a); if (e.target.checked) { if (auto) delete l.glow; else l.glow = "lantern"; } else l.glow = false; refresh(); markDirty(); };
+  if ($("iGlow")) $("iGlow").onchange = (e) => { snap(); const auto = R.glowOf({ ...l, glow: undefined }, a); if (e.target.checked) { if (auto) delete l.glow; else l.glow = a && a.act ? "torch" : "lantern"; } else l.glow = false; refresh(); markDirty(); };
   bindSeg("iGlowKind", (v) => { snap(); l.glow = v; refresh(); markDirty(); });
   if ($("iSolid")) $("iSolid").onchange = (e) => { snap(); l.solid = e.target.checked; markDirty(); };
   $("iSize").onpointerdown = () => snap(); $("iSize").oninput = (e) => { l.scale = +e.target.value; redraw(); markDirty(); };

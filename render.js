@@ -250,10 +250,25 @@
   };
   const GLOWS = /antorcha|lampara|lámpara|vitral|stealth fire|campfire|bonfire(?! sign)|\btorch|lantern|candle|brazier|\blamp\b/i;
   // what a piece glows as: l.glow false never, a kind name always, or by itself when it looks like a light (scenery only)
+  // Storyvores carrying a light: their flame can light the scene around them, and the light goes where they go
+  const carriesLight = (a) => !!a && !!a.act && /storyvore|torch_/i.test((a.name || "") + " " + (a.key || "")) && /lantern|torch/i.test((a.name || "") + " " + (a.key || ""));
   function glowOf(l, a) {
-    if (!a || l.glow === false || a.act) return null; if (typeof l.glow === "string" && LIGHT_KINDS[l.glow]) return l.glow;
+    if (!a || l.glow === false) return null; if (typeof l.glow === "string" && LIGHT_KINDS[l.glow] && (!a.act || carriesLight(a))) return l.glow; if (a.act) return null;
     if (l.glow != null || (l.role && l.role !== "scenery") || a.window) return null; /* pieces with their own lit window already glow at night */ const n = (a.name || "") + " " + (a.key || "");
     if (!GLOWS.test(n)) return null; return /fire|bonfire|brazier/i.test(n) ? "campfire" : /antorcha|torch/i.test(n) ? "torch" : /candle/i.test(n) ? "candle" : "lantern";
+  }
+  // where a carrier's flame is, from its feet at size 1 facing right: found once from its picture (the bright warm pixels)
+  const lamps = new Map();
+  function lampOf(a, A) {
+    if (lamps.has(a.id)) return lamps.get(a.id); const k = a.k || 1, guess = { dx: 0, dy: -a.ay * 0.6 / k };
+    try {
+      const S = 320, c = document.createElement("canvas"); c.width = c.height = S; const x = c.getContext("2d");
+      drawSprite(x, { type: "sprite", asset: a.id, x: S / 2, y: S * 0.7, scale: 1 }, A, 0, 0);
+      const d = x.getImageData(0, 0, S, S).data; let sx = 0, sy = 0, n = 0, any = 0;
+      for (let i = 0; i < d.length; i += 4) { if (d[i + 3] > 200) { any++; if (d[i] > 220 && d[i + 1] > 160 && d[i + 2] < 150) { n++; sx += (i / 4) % S; sy += Math.floor(i / 4 / S); } } }
+      if (!any) return guess; /* picture not loaded yet: ask again next time */
+      const p = n > 8 ? { dx: (sx / n - S / 2) / k, dy: (sy / n - S * 0.7) / k } : guess; lamps.set(a.id, p); return p;
+    } catch (e) { return guess; }
   }
   function lightOf(l, kind) { const k = LIGHT_KINDS[kind] || LIGHT_KINDS.lantern; return { c: l.colour || k.c, r: 128 * (l.size == null ? k.size : l.size), e: l.energy == null ? k.e : l.energy, f: l.flicker == null ? k.f : l.flicker, sw: k.sw ? 1 : 0 }; }
   function lightsOf(project, A) {
@@ -262,7 +277,9 @@
     for (const l of project.lights || []) if (!l.hidden) out.push({ x: l.x, y: l.y, ...lightOf(l, l.kind) });
     for (const l of project.layers) {
       if (l.type !== "sprite" || l.hidden) continue; const a = A.get(l.asset), g = glowOf(l, a); if (!g) continue;
-      const sc = (l.scale || 1) * (a.k || 1), top = l.y - a.ay * sc; out.push({ x: l.x, y: Math.round(top + a.h * sc * 0.35), ...lightOf({}, g) });
+      const sc = (l.scale || 1) * (a.k || 1);
+      if (a.act) { const p = lampOf(a, A), dx = p.dx * sc, dy = p.dy * sc; out.push({ x: l.x + (l.flip ? -dx : dx), y: l.y + dy, ...lightOf({}, g), of: l.id, dx, dy }); continue; } /* follows its carrier in the game */
+      const top = l.y - a.ay * sc; out.push({ x: l.x, y: Math.round(top + a.h * sc * 0.35), ...lightOf({}, g) });
     }
     if (T.lights > 0) for (const l of project.layers) {
       if (l.type !== "sprite" || l.hidden) continue; const a = A.get(l.asset); if (!a || !a.window) continue;
@@ -412,5 +429,5 @@
   }
   function hiddenTerrain(project) { const h = {}; for (const l of project.layers) if (l.type === "terrain" && l.hidden) h[l.key] = true; return h; }
 
-  global.TBRender = { LIGHT_KINDS, glowOf, drawTerrain, attachedParts, drawWorld, motionLoop, frameAt, phaseOf, hash01, Terrain, TERRAIN_LAYERS, terrainCanvas, ordered, drawSprite, spriteRect, effects, renderProject, hiddenTerrain, lightsOf, decode, encode };
+  global.TBRender = { LIGHT_KINDS, glowOf, carriesLight, drawTerrain, attachedParts, drawWorld, motionLoop, frameAt, phaseOf, hash01, Terrain, TERRAIN_LAYERS, terrainCanvas, ordered, drawSprite, spriteRect, effects, renderProject, hiddenTerrain, lightsOf, decode, encode };
 })(window);

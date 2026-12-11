@@ -466,7 +466,7 @@ TBi18n.add({ /* lights */
   "Lights are faint in daylight and glow brightest at dusk and night.": "Las luces son tenues de día y brillan más al anochecer y de noche.",
   "Make this scene night": "Hacer de noche esta escena",
   "Lights glow brightest at dusk and night. Try Time: Night in the Tiles tab, or the button in the light's settings.": "Las luces brillan más al anochecer y de noche. Prueba Hora: Noche en la pestaña Casillas, o el botón en los ajustes de la luz.",
-  "Gives off light": "Da luz", "It glows like this, brightest at dusk and night.": "Brilla así, más al anochecer y de noche.",
+  "Gives off light": "Da luz", "Its flame lights up the world around it and goes wherever it goes. Best at dusk and night.": "Su llama ilumina el mundo a su alrededor y va a donde vaya. Se ve mejor al atardecer y de noche.", "It glows like this, brightest at dusk and night.": "Brilla así, más al anochecer y de noche.",
   "For torches, fires, lamps and anything magic. Torches, campfires and lamps glow by themselves.": "Para antorchas, fuegos, lámparas y cualquier cosa mágica. Las antorchas, fogatas y lámparas brillan solas.",
   "Add a campfire light": "Añade la luz de una fogata", "Add a torch light": "Añade la luz de una antorcha", "Add a lantern light": "Añade la luz de un farol", "Add a candle light": "Añade la luz de una vela",
   "Add a magic glow": "Añade un brillo mágico", "Add moonlight": "Añade luz de luna", "Add a few fireflies": "Añade unas luciérnagas",

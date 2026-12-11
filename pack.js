@@ -146,9 +146,11 @@
         const sh = s._show.map(at).filter((k) => k >= 0), hd = s._hide.map(at).filter((k) => k >= 0); delete s._show; delete s._hide;
         if (sh.length) s.show = sh; if (hd.length) s.hide = hd;
       }
-      for (const s of sprites) delete s._id;
       const lights = R.lightsOf(P, A).map((l) => { const o = { x: Math.round(l.x), y: Math.round(l.y), c: l.c, r: Math.round(l.r), e: +(Math.min(1.6, l.e) * ((G.TIMES[P.time] || {}).lights > 0 ? 0.55 : 0.25)).toFixed(2) };
-        if (l.f != null && l.f !== 1) o.f = +(+l.f).toFixed(2); if (l.sw) o.sw = 1; return o; }); /* f: how much it flickers; sw: a swarm of fireflies */
+        if (l.f != null && l.f !== 1) o.f = +(+l.f).toFixed(2); if (l.sw) o.sw = 1; /* f: how much it flickers; sw: a swarm of fireflies */
+        if (l.of != null) { const k = sprites.findIndex((s) => s._id === l.of); if (k >= 0) { o.on = k; o.dx = Math.round(l.dx); o.dy = Math.round(l.dy); } } /* on: carried by this piece, dx/dy from its feet facing right */
+        return o; });
+      for (const s of sprites) delete s._id;
       const ex = {}; for (const e of ["n", "e", "s", "w"]) { const t = P.exits && P.exits[e] ? ix(P.exits[e]) : null; if (t != null && t !== si) ex[e] = t; }
       const then = !P.then || P.then === "auto" ? null : P.then === "win" ? -1 : ix(P.then);
       return { id: ids[si], name: P.sceneName || "Scene " + (si + 1), story: P.story || "", win: P.win || null, then, exits: Object.keys(ex).length ? ex : undefined, trans: P.trans || "auto",

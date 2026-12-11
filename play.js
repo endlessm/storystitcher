@@ -729,7 +729,13 @@
       ctx.save(); ctx.translate(view.ox + sx, view.oy + sy); ctx.beginPath(); ctx.rect(0, 0, W * z, H * z); ctx.clip();
       if (SC.tint && SC.tint.join() !== "255,255,255") { ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = `rgb(${SC.tint.join(",")})`; ctx.fillRect(0, 0, W * z, H * z); }
       ctx.globalCompositeOperation = "lighter"; ctx.imageSmoothingEnabled = true;
-      for (const l of SC.lights || []) {
+      for (const L of SC.lights || []) {
+        let l = L;
+        if (L.on != null) { /* carried by a piece (a Storyvore's flame): goes where it goes, faces where it faces, fades when it's beaten */
+          const s = SS[si] && SS[si].cast[L.on]; if (!s || s.away || s.hidden || s.gone) continue;
+          const fade = s.dead ? Math.max(0, 1 - s.stT) : 1; if (fade <= 0) continue;
+          l = { ...L, x: s.x + (s.flip ? -L.dx : L.dx), y: s.y + L.dy, e: L.e * fade };
+        }
         const rgb = l.c.join(",");
         if (l.sw) { /* fireflies: small lights drifting round their spot, each glowing up and fading on its own rhythm */
           const n = Math.max(4, Math.round(l.r / 128 * 7)); ctx.globalAlpha = Math.min(1, l.e * 0.35); const R0 = l.r * z * 0.7; ctx.drawImage(blob(rgb), l.x * z - R0, l.y * z - R0, R0 * 2, R0 * 2);
