@@ -280,7 +280,7 @@
       const sc = (l.scale || 1) * (a.k || 1);
       const own = { colour: l.glowColour, size: l.glowSize, energy: l.glowEnergy, flicker: l.glowFlicker }; /* this piece's own settings for its light */
       if (a.act) { const p = lampOf(a, A), dx = p.dx * sc, dy = p.dy * sc; out.push({ x: l.x + (l.flip ? -dx : dx), y: l.y + dy, ...lightOf(own, g), of: l.id, dx, dy }); continue; } /* follows its carrier in the game */
-      const top = l.y - a.ay * sc; out.push({ x: l.x, y: Math.round(top + a.h * sc * 0.35), ...lightOf(own, g) });
+      const dy = Math.round(a.h * sc * 0.35 - a.ay * sc); out.push({ x: l.x, y: l.y + dy, ...lightOf(own, g), of: l.id, dx: 0, dy }); /* goes with its piece in the game too (a friend walking off, a goal appearing) */
     }
     if (T.lights > 0) for (const l of project.layers) {
       if (l.type !== "sprite" || l.hidden) continue; const a = A.get(l.asset); if (!a || !a.window) continue;
