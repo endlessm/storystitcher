@@ -15,14 +15,14 @@ function toast(t, ms = 2600) { const e = $("toast"); e.textContent = t; e.classL
 
 // ---------- roles ----------
 const ROLE = {
-  player: { name: "Player", badge: "YOU", col: "#4697ac", ask: "Pick how your player looks", hint: "This is who you move with the arrow keys. There's one player." },
-  friend: { name: "Friend", badge: "FRIEND", col: "#43b566", ask: "Pick how your friend looks", hint: "Friends talk to the player. Once they have, they can move, follow, open the way or finish the scene." },
-  enemy: { name: "Enemy", badge: "ENEMY", col: "#e76161", ask: "Pick how your enemy looks", hint: "If an enemy touches the player, the player goes back to the start." },
-  goal: { name: "Goal", badge: "GOAL", col: "#e5d550", ask: "Pick a goal to reach", hint: "Reaching a goal can finish the scene, show a message, and make things appear or disappear." },
-  door: { name: "Portal", badge: "PORTAL", col: "#63c9c9", ask: "Pick a portal: a mine entrance, a doorway or anything that leads somewhere", hint: "When the player walks into it, they go to another scene." },
-  item: { name: "Collectible", badge: "★", col: "#846ec1", ask: "Pick something to collect", hint: "The player picks these up. Add as many as you like." },
+  player: { name: "Player", badge: "YOU", col: "#217d94", ask: "Pick how your player looks", hint: "This is who you move with the arrow keys. There's one player." },
+  friend: { name: "Friend", badge: "FRIEND", col: "#63a95a", ask: "Pick how your friend looks", hint: "Friends talk to the player. Once they have, they can move, follow, open the way or finish the scene." },
+  enemy: { name: "Enemy", badge: "ENEMY", col: "#e54b4b", ask: "Pick how your enemy looks", hint: "If an enemy touches the player, the player goes back to the start." },
+  goal: { name: "Goal", badge: "GOAL", col: "#f7df6a", ask: "Pick a goal to reach", hint: "Reaching a goal can finish the scene, show a message, and make things appear or disappear." },
+  door: { name: "Portal", badge: "PORTAL", col: "#35a097", ask: "Pick a portal: a mine entrance, a doorway or anything that leads somewhere", hint: "When the player walks into it, they go to another scene." },
+  item: { name: "Collectible", badge: "★", col: "#7c65dd", ask: "Pick something to collect", hint: "The player picks these up. Add as many as you like." },
   powerup: { name: "Power-up", badge: "POWER-UP", col: "#f0a830", ask: "Pick how your power-up looks", hint: "Picking it up gives the player an ability for the rest of the game: Repel, the Grappling Hook or a Longer Thread." },
-  scenery: { name: "Scenery", badge: "", col: "#947f70", ask: "Pick scenery for your world", hint: "Trees, rocks, houses: anything that makes the world." },
+  scenery: { name: "Scenery", badge: "", col: "#927e6c", ask: "Pick scenery for your world", hint: "Trees, rocks, houses: anything that makes the world." },
 };
 const ROLE_ORDER = ["player", "friend", "enemy", "goal", "door", "item", "powerup", "scenery"];
 const ROLE_FOLDERS = { player: ["Characters", "Creatures", "Generated"], friend: ["Characters", "Creatures", "Generated"], enemy: ["Enemies"], door: ["Structures", "Cliff Details", "Patchwork Shop", "Generated", "Props", "Nature"], goal: ["Structures", "Patchwork Shop", "Generated", "Props", "Nature"], item: ["Props", "Nature", "Creatures"], powerup: ["Props", "Nature", "Creatures", "Generated"], scenery: null };
@@ -227,11 +227,11 @@ function draw() {
     if (roleOf(l) !== "friend") continue;
     if (l.beh === "patrol" && l.path && l.path.length) {
       const pts = [[l.x, l.y], ...l.path]; ctx.strokeStyle = "rgba(67,181,102,.85)"; ctx.lineWidth = 3 * d; ctx.setLineDash([8 * d, 6 * d]); ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x * z, y * z) : ctx.moveTo(x * z, y * z))); ctx.stroke(); ctx.setLineDash([]);
-      l.path.forEach(([x, y], i) => { ctx.fillStyle = "#fff"; ctx.strokeStyle = "#2f8a4c"; ctx.lineWidth = 2.5 * d; ctx.beginPath(); ctx.arc(x * z, y * z, 11 * d, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#2f8a4c"; ctx.font = `800 ${12 * d}px Nunito`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(i + 1), x * z, y * z + 0.5 * d); });
+      l.path.forEach(([x, y], i) => { ctx.fillStyle = "#fff"; ctx.strokeStyle = "#49815b"; ctx.lineWidth = 2.5 * d; ctx.beginPath(); ctx.arc(x * z, y * z, 11 * d, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#49815b"; ctx.font = `800 ${12 * d}px Nunito`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(i + 1), x * z, y * z + 0.5 * d); });
     }
     if (l.then === "walk" && l.walk && l.walk.length && (showLabels || sel === l.id)) {
       const pts = [[l.x, l.y], ...l.walk], on = sel === l.id; ctx.strokeStyle = on ? "rgba(214,170,40,.95)" : "rgba(214,170,40,.55)"; ctx.lineWidth = 3 * d; ctx.setLineDash([3 * d, 6 * d]); ctx.lineCap = "round"; ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x * z, y * z) : ctx.moveTo(x * z, y * z))); ctx.stroke(); ctx.setLineDash([]); ctx.lineCap = "butt";
-      l.walk.forEach(([x, y], i) => { const last = i === l.walk.length - 1; ctx.fillStyle = last ? "#e5d550" : "#fffbe0"; ctx.strokeStyle = "#8a7414"; ctx.lineWidth = 2.5 * d; ctx.beginPath(); ctx.arc(x * z, y * z, (last ? 13 : 10) * d, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#5b4c0c"; ctx.font = `800 ${(last ? 13 : 11) * d}px Nunito`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(last ? "⚑" : String(i + 1), x * z, y * z + 0.5 * d); });
+      l.walk.forEach(([x, y], i) => { const last = i === l.walk.length - 1; ctx.fillStyle = last ? "#f7df6a" : "#fffbe0"; ctx.strokeStyle = "#8a7414"; ctx.lineWidth = 2.5 * d; ctx.beginPath(); ctx.arc(x * z, y * z, (last ? 13 : 10) * d, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#5b4c0c"; ctx.font = `800 ${(last ? 13 : 11) * d}px Nunito`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(last ? "⚑" : String(i + 1), x * z, y * z + 0.5 * d); });
     }
     if (l.block && sel === l.id) { ctx.strokeStyle = "rgba(67,181,102,.9)"; ctx.lineWidth = 2 * d; ctx.setLineDash([5 * d, 4 * d]); ctx.strokeRect((l.x - 24) * z, (l.y - 20) * z, 48 * z, 28 * z); ctx.setLineDash([]); }
   }
@@ -240,7 +240,7 @@ function draw() {
     if (l.beh === "patrol" && l.path && l.path.length) {
       const pts = [[l.x, l.y], ...l.path]; ctx.strokeStyle = "rgba(231,97,97,.85)"; ctx.lineWidth = 3 * d; ctx.setLineDash([8 * d, 6 * d]);
       ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x * z, y * z) : ctx.moveTo(x * z, y * z))); ctx.stroke(); ctx.setLineDash([]);
-      l.path.forEach(([x, y], i) => { ctx.fillStyle = "#fff"; ctx.strokeStyle = "#924159"; ctx.lineWidth = 2.5 * d; ctx.beginPath(); ctx.arc(x * z, y * z, 11 * d, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#924159"; ctx.font = `800 ${12 * d}px Nunito`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(i + 1), x * z, y * z + 0.5 * d); });
+      l.path.forEach(([x, y], i) => { ctx.fillStyle = "#fff"; ctx.strokeStyle = "#bb455c"; ctx.lineWidth = 2.5 * d; ctx.beginPath(); ctx.arc(x * z, y * z, 11 * d, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#bb455c"; ctx.font = `800 ${12 * d}px Nunito`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(i + 1), x * z, y * z + 0.5 * d); });
     }
     { const h = (l.reach || 1) * CELL / 2, on = sel === l.id; ctx.fillStyle = on ? "rgba(231,97,97,.14)" : "rgba(231,97,97,.06)"; ctx.strokeStyle = on ? "rgba(231,97,97,.9)" : "rgba(231,97,97,.4)"; ctx.lineWidth = 2 * d; ctx.setLineDash([6 * d, 4 * d]); ctx.fillRect((l.x - h) * z, (l.y - 16 - h) * z, 2 * h * z, 2 * h * z); ctx.strokeRect((l.x - h) * z, (l.y - 16 - h) * z, 2 * h * z, 2 * h * z); ctx.setLineDash([]); }
     if (l.sight) { /* its cone of sight, the game guard's shape, the way it faces */
@@ -255,7 +255,7 @@ function draw() {
   }
   for (const l of P.layers) {
     const role = roleOf(l), q = R.spriteRect(l, A); if (!q) continue;
-    if (sel === l.id) { ctx.strokeStyle = "#e5d550"; ctx.lineWidth = 3 * d; ctx.strokeRect(q.x * z - 2 * d, q.y * z - 2 * d, q.w * z + 4 * d, q.h * z + 4 * d); }
+    if (sel === l.id) { ctx.strokeStyle = "#f7df6a"; ctx.lineWidth = 3 * d; ctx.strokeRect(q.x * z - 2 * d, q.y * z - 2 * d, q.w * z + 4 * d, q.h * z + 4 * d); }
     if (role === "scenery" && showLabels) { const hk = l.hook == null ? window.TBPack.defaultHook(A.get(l.asset)) : +l.hook || 0;
       if (hk) { const t = tr(hk === 2 ? "THREAD" : "GRAPPLE"); ctx.font = `800 ${10 * d}px Nunito`; const tw = ctx.measureText(t).width + 12 * d, bx = l.x * z - tw / 2, by = Math.max(2 * d, q.y * z - 18 * d); ctx.fillStyle = "#f0a830"; ctx.beginPath(); ctx.roundRect(bx, by, tw, 15 * d, 8 * d); ctx.fill(); ctx.fillStyle = "#3a2600"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(t, l.x * z, by + 8 * d); } }
     if (sel === l.id && role === "door") { const [dx, dy] = spawnOf(l), x = (l.x + dx) * z, y = (l.y + dy) * z; /* the OUT marker: where players arrive */
@@ -284,7 +284,7 @@ function draw() {
     if (!showLabels && !linked) continue;
     ctx.strokeStyle = sh ? "rgba(214,170,40,.95)" : "rgba(146,65,89,.9)"; ctx.lineWidth = 2 * d; ctx.setLineDash([6 * d, 4 * d]); ctx.strokeRect(q.x * z - 4 * d, q.y * z - 4 * d, q.w * z + 8 * d, q.h * z + 8 * d); ctx.setLineDash([]);
     const txt = tr(sh ? "✦ appears" : "✕ disappears"), f = `800 ${10 * d}px Nunito`; ctx.font = f; const tw = ctx.measureText(txt).width + 12 * d, bx = l.x * z - tw / 2, by = (q.y + q.h) * z + 4 * d;
-    ctx.fillStyle = sh ? "#fff6c2" : "#f6dbe3"; ctx.beginPath(); ctx.roundRect(bx, by, tw, 15 * d, 8 * d); ctx.fill(); ctx.fillStyle = sh ? "#6b5a10" : "#924159"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(txt, l.x * z, by + 8 * d);
+    ctx.fillStyle = sh ? "#fff6c2" : "#f6dbe3"; ctx.beginPath(); ctx.roundRect(bx, by, tw, 15 * d, 8 * d); ctx.fill(); ctx.fillStyle = sh ? "#6b5a10" : "#bb455c"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(txt, l.x * z, by + 8 * d);
   }
   ctx.setLineDash([]);
   // edges that lead to other scenes
@@ -292,14 +292,14 @@ function draw() {
     const to = P.exits[e] && sceneNameOf(P.exits[e]); if (!to) continue;
     const arrow = { n: "↑ ", e: "", s: "↓ ", w: "← " }[e] + to + (e === "e" ? " →" : ""); ctx.font = `800 ${12 * d}px Nunito`; const tw = ctx.measureText(arrow).width + 18 * d;
     let bx = x * z - tw / 2, by = y * z - 10 * d; if (e === "e") bx = P.worldW * z - tw - 4 * d; if (e === "w") bx = 4 * d;
-    ctx.fillStyle = "#63c9c9"; ctx.beginPath(); ctx.roundRect(bx, by, tw, 20 * d, 10 * d); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2 * d; ctx.stroke();
+    ctx.fillStyle = "#35a097"; ctx.beginPath(); ctx.roundRect(bx, by, tw, 20 * d, 10 * d); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2 * d; ctx.stroke();
     ctx.fillStyle = "#161c2e"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(arrow, bx + tw / 2, by + 10.5 * d);
   }
   // lights: a small sun to grab (only while labels are on, or when it is the one selected), and its reach when selected
   for (const l of P.lights || []) {
     const on = sel === l.id; if (!showLabels && !on) continue; const k = R.LIGHT_KINDS[l.kind] || R.LIGHT_KINDS.lantern, c = (l.colour || k.c).join(","), x = l.x * z, y = l.y * z;
     if (on) { const rr = 128 * (l.size == null ? k.size : l.size) * z; ctx.strokeStyle = `rgba(${c},.9)`; ctx.lineWidth = 2 * d; ctx.setLineDash([6 * d, 5 * d]); ctx.beginPath(); ctx.arc(x, y, rr, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
-    ctx.fillStyle = `rgb(${c})`; ctx.strokeStyle = on ? "#e5d550" : "#fff"; ctx.lineWidth = (on ? 3 : 2) * d; ctx.beginPath(); ctx.arc(x, y, 10 * d, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = `rgb(${c})`; ctx.strokeStyle = on ? "#f7df6a" : "#fff"; ctx.lineWidth = (on ? 3 : 2) * d; ctx.beginPath(); ctx.arc(x, y, 10 * d, 0, 7); ctx.fill(); ctx.stroke();
     ctx.strokeStyle = "rgba(22,28,46,.55)"; ctx.lineWidth = 1.5 * d; for (let i = 0; i < 8; i++) { const an = i * Math.PI / 4; ctx.beginPath(); ctx.moveTo(x + Math.cos(an) * 13 * d, y + Math.sin(an) * 13 * d); ctx.lineTo(x + Math.cos(an) * 17 * d, y + Math.sin(an) * 17 * d); ctx.stroke(); }
   }
   // the Collision layer: shown while painting it, or with "Show where you can't walk" ticked
@@ -416,7 +416,7 @@ const TERR = [["meadow", "Light grass", "#9bd36a"], ["land", "Grass", "#7bbf4e"]
   ["cliff", "Raised ground", "#8c8f99"], ["rock", "Cliffs", "#6fa6a8"], ["fence", "Fence", "#d9c2a0"], ["wood", "Loom floor", "url(loom_floor.png) 0 0/66px 22px #8a6656"], ["woodwall", "Loom wall", "url(loom_walls.png) 0 0/44px 22px #c89b6a"], ["void", "The Void", "#161c2e"], ["erase", "Eraser", "#ffffff"]];
 for (const [k, n, c] of TERR) { const b = document.createElement("button"); b.innerHTML = `<i style="background:${c};image-rendering:pixelated"></i>${n}`; b.dataset.k = k; if (k === paintKind) b.className = "on"; b.onclick = () => { paintKind = k; for (const x of document.querySelectorAll("#terr button, #coll button")) x.classList.toggle("on", x === b); setTool("paint"); redraw(); }; $("terr").appendChild(b); }
 // the Collision layer: walls nobody sees, and tiles anyone can walk on, painted over whatever ground is there
-const COLL = [["c_block", "Wall", "repeating-linear-gradient(45deg,#d63c50 0 4px,#f3c3ca 4px 8px)"], ["c_open", "Walkable", "repeating-linear-gradient(45deg,#43b566 0 4px,#cdeed6 4px 8px)"], ["c_clear", "No collision", "#ffffff"]];
+const COLL = [["c_block", "Wall", "repeating-linear-gradient(45deg,#e54b4b 0 4px,#f3c3ca 4px 8px)"], ["c_open", "Walkable", "repeating-linear-gradient(45deg,#63a95a 0 4px,#cdeed6 4px 8px)"], ["c_clear", "No collision", "#ffffff"]];
 for (const [k, n, c] of COLL) { const b = document.createElement("button"); b.innerHTML = `<i style="background:${c}"></i>${n}`; b.dataset.k = k; b.id = "coll_" + k; b.onclick = () => { paintKind = k; for (const x of document.querySelectorAll("#terr button, #coll button")) x.classList.toggle("on", x === b); setTool("paint"); redraw(); }; $("coll").appendChild(b); }
 let showColl = false; try { showColl = localStorage.getItem("tb_coll") === "1"; } catch (e) { }
 $("showColl").checked = showColl; $("showColl").onchange = (e) => { showColl = e.target.checked; try { localStorage.setItem("tb_coll", showColl ? "1" : "0"); } catch (err) { } redraw(); };
@@ -535,7 +535,7 @@ function kitTile(p) {
 function openKit(name) { if (addRole !== "powerup") { addRole = "powerup"; renderRoles(); } showTab("add"); if (narrowL()) drawer("l", true); libQ = ""; if ($("q")) $("q").value = ""; libPath = ["kit:" + name]; renderLibrary(); const g = $("libgrid"); if (g) { g.classList.remove("flash"); void g.offsetWidth; g.classList.add("flash"); } }
 function renderRoles() {
   const box = $("roles"); box.innerHTML = "";
-  for (const k of ROLE_ORDER) { const b = document.createElement("button"); b.className = "role" + (k === addRole ? " on" : ""); b.dataset.v = k; b.innerHTML = `<i style="background:${ROLE[k].col}">${k === "item" ? "★" : k === "door" ? "◎" : k === "powerup" ? "✦" : tr(ROLE[k].name)[0]}</i>${ROLE[k].name}`; b.onclick = () => { addRole = k; libPath = []; renderRoles(); renderLibrary(); }; box.appendChild(b); }
+  for (const k of ROLE_ORDER) { const b = document.createElement("button"); b.className = "role" + (k === addRole ? " on" : ""); b.dataset.v = k; b.innerHTML = `<i style="background:${ROLE[k].col};color:${inkOn(ROLE[k].col)}">${k === "item" ? "★" : k === "door" ? "◎" : k === "powerup" ? "✦" : tr(ROLE[k].name)[0]}</i>${ROLE[k].name}`; b.onclick = () => { addRole = k; libPath = []; renderRoles(); renderLibrary(); }; box.appendChild(b); }
   $("pickhead").innerHTML = `${esc(ROLE[addRole].ask)}<small>${esc(ROLE[addRole].hint)}</small>`;
 }
 function renderLibrary() {
@@ -606,11 +606,11 @@ function checklist() {
   return `<div class="check">${rows.map(([ok, t]) => `<span class="${ok ? "ok" : ""}"><i>${ok ? "✓" : ""}</i>${esc(t)}</span>`).join("")}</div>`;
 }
 // Text on a coloured button: white on dark colours (the theme blue, red, purple…), ink on light ones (yellow, mint…).
-function inkOn(c) { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || "").trim()); if (!m) return "#fff"; const n = parseInt(m[1], 16), ch = [n >> 16, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); const L = 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]; return L < 0.4 ? "#fff" : "#161c2e"; }
+function inkOn(c) { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || "").trim()); if (!m) return "#fff"; const n = parseInt(m[1], 16), ch = [n >> 16, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); const L = 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]; return (1.05 / (L + 0.05)) >= ((L + 0.05) / 0.072) ? "#fff" : "#1e2a36"; } /* whichever reads better */
 function renderInspector() {
   if (tool === "paint") return syncTilePanel(); /* the tile settings stand in while painting */
   if (P && selLight()) return lightInspector(selLight());
-  const box = $("insp"), l = selected(); $("toolFlip").disabled = !l; box.style.setProperty("--rc", l ? (ROLE[l.role] || ROLE.scenery).col : "#4697ac"); box.style.setProperty("--rct", inkOn(l ? (ROLE[l.role] || ROLE.scenery).col : "#4697ac")); $("rTitle").textContent = l ? "This piece" : "Your game"; $("rOpen").textContent = l ? "Piece settings" : "Game settings";
+  const box = $("insp"), l = selected(); $("toolFlip").disabled = !l; box.style.setProperty("--rc", l ? (ROLE[l.role] || ROLE.scenery).col : "#217d94"); box.style.setProperty("--rct", inkOn(l ? (ROLE[l.role] || ROLE.scenery).col : "#217d94")); $("rTitle").textContent = l ? "This piece" : "Your game"; $("rOpen").textContent = l ? "Piece settings" : "Game settings";
   if (!P) { box.innerHTML = ""; return; }
   if (!l) {
     const many = P.scenes && P.scenes.length > 1, others = many ? P.scenes.filter((r) => r.id !== P.sceneId) : [], idx = sceneIndex();
@@ -632,7 +632,7 @@ function renderInspector() {
     }
     scene += `<div class="q"><label>Walk off an edge to go to another scene</label><div class="edges">${[["n", "Top"], ["e", "Right"], ["s", "Bottom"], ["w", "Left"]].map(([e, n]) => `<label>${n}<select data-e="${e}" class="sel">${opt("", "A wall: no way out", (P.exits || {})[e])}${others.map((r) => opt(r.id, sceneName(r), (P.exits || {})[e])).join("")}<option value="__new">+ A new scene</option></select></label>`).join("")}</div><span class="hint">Arrows on the edge show players the way. The other scene gets a way back too.</span></div>`;
     if (many) scene += `<div class="q"><label>How the scene changes</label>${seg("sTrans", [["auto", "Let it decide"], ["fade", "Fade"], ["circle", "Circle"], ["slide", "Slide"]], P.trans || "auto")}<span class="hint">“Let it decide” slides when the player walks off an edge, and fades for portals and finishing.</span></div>
-      <div class="row"><button class="btn small" id="sLeft" ${idx ? "" : "disabled"}>← Move earlier</button><button class="btn small" id="sRight" ${idx < P.scenes.length - 1 ? "" : "disabled"}>Move later →</button><button class="btn small" id="sDel" style="color:#924159">Delete scene</button></div>`;
+      <div class="row"><button class="btn small" id="sLeft" ${idx ? "" : "disabled"}>← Move earlier</button><button class="btn small" id="sRight" ${idx < P.scenes.length - 1 ? "" : "disabled"}>Move later →</button><button class="btn small" id="sDel" style="color:#bb455c">Delete scene</button></div>`;
     box.innerHTML = scene + `<hr><h3>Your game</h3>
       <div class="q"><label for="gTitle">Game name</label><input type="text" id="gTitle" maxlength="40" value="${esc(P.title)}" placeholder="Name your game"></div>
       <div class="q"><label for="gIntro">The story at the start</label><textarea id="gIntro" maxlength="300" placeholder="What's happening? Who are you? What do you need to do?">${esc(P.intro)}</textarea></div>
@@ -705,7 +705,7 @@ function renderInspector() {
   if (a && !a.act) { const g = R.glowOf(l, a); html += `<div class="q"><label><input type="checkbox" id="iGlow" ${g ? "checked" : ""}> Gives off light</label>${g ? seg("iGlowKind", Object.entries(R.LIGHT_KINDS).filter(([k, v]) => !v.sw && k !== "moon").map(([k, v]) => [k, v.name]), g) : ""}<span class="hint">${g ? "It glows like this, brightest at dusk and night." : "For torches, fires, lamps and anything magic. Torches, campfires and lamps glow by themselves."}</span></div>`; }
   html += `<hr><div class="q"><label for="iSize">Size</label><input type="range" id="iSize" min="0.5" max="2.5" step="0.1" value="${l.scale || 1}"></div>
     <div class="row"><button class="btn" id="iFlip" title="Flip left to right (F)">⇄ Flip</button><button class="btn" id="iCopy">Copy</button></div>
-    <div class="row"><button class="btn" id="iDel" style="color:#924159">Remove</button><button class="btn" id="iDone">Done</button></div>`;
+    <div class="row"><button class="btn" id="iDel" style="color:#bb455c">Remove</button><button class="btn" id="iDone">Done</button></div>`;
   box.innerHTML = html;
   const tc = $("iThumb").getContext("2d"); tc.drawImage(thumb(a, 56), 0, 0);
   for (const b of $("iRole").children) b.onclick = () => setRole(l, b.dataset.v);
@@ -754,14 +754,14 @@ function lightInspector(l) {
   const box = $("insp"), k = R.LIGHT_KINDS[l.kind] || R.LIGHT_KINDS.lantern, col = l.colour || k.c, size = l.size == null ? k.size : l.size, en = l.energy == null ? k.e : l.energy, fl = l.flicker == null ? k.f : l.flicker;
   $("toolFlip").disabled = true; box.style.setProperty("--rc", hexOf(col)); box.style.setProperty("--rct", inkOn(hexOf(col))); $("rTitle").textContent = "This light"; $("rOpen").textContent = "Light settings";
   const T = G.TIMES[P.time] || {}, dark = T.lights > 0;
-  box.innerHTML = `<div class="ihead"><span class="lsw big" style="background:${hexOf(col)}"></span><div><b>${esc(tr(k.name))}</b><span class="pill" style="background:#e5d550">${esc(tr("Light"))}</span></div></div>
+  box.innerHTML = `<div class="ihead"><span class="lsw big" style="background:${hexOf(col)}"></span><div><b>${esc(tr(k.name))}</b><span class="pill" style="background:#f7df6a">${esc(tr("Light"))}</span></div></div>
     <div class="q"><label>What kind of light?</label><div class="lkinds" id="lKind">${Object.entries(R.LIGHT_KINDS).map(([id, v]) => `<button data-v="${id}" class="${id === (l.kind || "lantern") ? "on" : ""}"><i style="background:${hexOf(v.c)}"></i>${esc(tr(v.name))}</button>`).join("")}</div><span class="hint">Picking a kind sets its colour, size and flicker. Change them below.</span></div>
     <div class="q"><label>Colour</label><div class="lcols" id="lCol">${LIGHT_COLS.map(([n, c]) => `<button data-c="${c.join(",")}" title="${esc(tr(n))}" class="${c.join(",") === col.join(",") ? "on" : ""}" style="background:${hexOf(c)}"></button>`).join("")}<input type="color" id="lColAny" value="${hexOf(col)}" title="${esc(tr("Any colour"))}"></div></div>
     <div class="q"><label for="lSize">Size <span class="hint">${size.toFixed(1)}×</span></label><input type="range" id="lSize" min="0.3" max="4" step="0.1" value="${size}"></div>
     <div class="q"><label for="lBright">Brightness <span class="hint">${Math.round(en * 100)}%</span></label><input type="range" id="lBright" min="0.2" max="1.6" step="0.05" value="${en}"></div>
     ${k.sw ? "" : `<div class="q"><label>Flicker</label>${seg("lFlick", [["0", "Still"], ["0.3", "Gentle"], ["0.75", "Flickery"], ["1", "Dancing"]], String([0, 0.3, 0.75, 1].reduce((b, v) => (Math.abs(v - fl) < Math.abs(b - fl) ? v : b), 0)))}</div>`}
     <div class="q">${dark ? `<span class="hint">Lights glow brightest at dusk and night, so this scene shows them well.</span>` : `<span class="hint">Lights are faint in daylight and glow brightest at dusk and night.</span><div class="row"><button class="btn small" id="lNight">Make this scene night</button><button class="btn small" id="lDusk">Dusk</button></div>`}</div>
-    <hr><div class="row"><button class="btn" id="iCopy">Copy</button><button class="btn" id="iDel" style="color:#924159">Remove</button><button class="btn" id="iDone">Done</button></div>`;
+    <hr><div class="row"><button class="btn" id="iCopy">Copy</button><button class="btn" id="iDel" style="color:#bb455c">Remove</button><button class="btn" id="iDone">Done</button></div>`;
   const mut = (fn) => { snap(); fn(); lightInspector(l); redraw(); markDirty(); };
   for (const b of $("lKind").children) b.onclick = () => mut(() => { l.kind = b.dataset.v; delete l.colour; delete l.size; delete l.energy; delete l.flicker; });
   for (const b of $("lCol").querySelectorAll("button")) b.onclick = () => mut(() => { l.colour = b.dataset.c.split(",").map(Number); });
@@ -1121,7 +1121,7 @@ $("mNew").onclick = () => confirmDialog("Start a new game?", "This clears the ga
 function welcome() { $("wTeam").value = ""; $("wTitle").value = ""; modal("mWelcome", true); setTimeout(() => $("wTeam").focus(), 50); }
 function startFrom(example) {
   const team = $("wTeam").value.trim(), title = $("wTitle").value.trim();
-  if (!team) { $("wTeam").focus(); $("wTeam").style.borderColor = "#e76161"; toast("Make up a team name first."); return; }
+  if (!team) { $("wTeam").focus(); $("wTeam").style.borderColor = "#e54b4b"; toast("Make up a team name first."); return; }
   P = example ? exampleProject() : blankProject(); if (!example) { const pl = { id: uidOf(), type: "sprite", asset: firstOf(QUICK.player), x: 260, y: 470, flip: false, scale: 1, opacity: 1, role: "player", speed: "normal" }; if (pl.asset) P.layers.push(pl); }
   P.team = team; P.title = title || (example ? tr("The Lost Spools") : ""); P._tc = null; undoStack = []; redoStack = []; sel = null;
   modal("mWelcome", false); syncHeader(); renderScenes(); refresh(); saveLocal(); toast(example ? "Here's a small game to change. Press Play to try it!" : "Your player is ready. Add more in the Assets tab.", 3400);
