@@ -77,6 +77,10 @@ html[lang=es] .tabs button{flex:auto;font-size:15px;padding:8px 2px} /* "Herrami
 .folder.big .fprev{width:136px;flex:none;grid-template-columns:repeat(4,30px)}
 .folder.picks{border-color:#e5d550;background:#fdfbe6}.folder.kit{border-color:#f0a830;background:#fff4e0}.folder.kit b::before{content:"✦ ";color:#c47a00}
 .kitnote{grid-column:1/-1;background:#fff4e0;border:2px solid #f6cf8a;border-radius:10px;padding:8px 10px;color:#5b3d00;font-size:13px;font-weight:700;line-height:1.35}
+.folder.mystuff{border-color:#9fc6a8;background:#eef8f0}.folder.mystuff b::before{content:"♥ ";color:#3a9a5c}
+.asset.upload{border-style:dashed;border-color:#3a9a5c;background:#f6fbf7}.asset.upload .plus{width:64px;height:64px;display:grid;place-items:center;font-size:40px;font-weight:300;color:#3a9a5c}.asset.upload span{color:#2c7a48;font-weight:700}
+.asset .rm{position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;border:none;background:rgba(22,28,46,.55);color:#fff;font-size:14px;line-height:20px;padding:0;cursor:pointer;opacity:0;transition:opacity .15s}.asset:hover .rm,.asset .rm:focus{opacity:1}
+#libgrid.dropping{outline:3px dashed #3a9a5c;outline-offset:-3px;background:#eef8f0}
 .asset.kitpiece{border-color:#f6cf8a}.asset.kitpiece span small{display:block;font-size:10.5px;font-weight:700;color:var(--c);line-height:1.15;margin-top:1px}
 .kitgo{margin:8px 0 2px;align-self:flex-start;border-color:#f0a830;background:#fff4e0}
 #libgrid.flash{animation:kitflash 1.2s ease}@keyframes kitflash{0%{box-shadow:0 0 0 0 rgba(240,168,48,.7)}40%{box-shadow:0 0 0 8px rgba(240,168,48,.35)}100%{box-shadow:0 0 0 0 rgba(240,168,48,0)}}
@@ -254,7 +258,7 @@ html[lang=es] .roles{grid-template-columns:repeat(3,1fr)} /* the Spanish role na
       <div class="roles" id="roles"></div>
       <div class="pickhead" id="pickhead"></div>
       <div class="libbar"><input type="text" id="q" placeholder="Search all the art…" aria-label="Search all the art"><div class="cats" id="cats"></div></div>
-      <div id="libgrid"></div>
+      <div id="libgrid"></div><input type="file" id="myFile" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,.png,.jpg,.jpeg,.gif,.webp,.svg" multiple hidden>
     </div>
     <div class="pane" id="pGround"><div class="ground">
       <h3>Paint the ground</h3>
@@ -352,8 +356,8 @@ html[lang=es] .roles{grid-template-columns:repeat(3,1fr)} /* the Spanish role na
   <div class="row"><button class="btn primary" id="hClose">Got it</button></div>
 </div></div>
 <div class="toast" id="toast"></div>
-<script src="config.js?v=20261210e"></script>
-<script src="i18n.js?v=20261210e"></script><script src="i18n_es.js?v=20261210e"></script>
-<script src="gen.js?v=20261210e"></script><script src="render.js?v=20261210e"></script><script src="export.js?v=20261210e"></script><script src="godot.js?v=20261210e"></script><script src="assets.js?v=20261210e"></script><script src="library.js?v=20261210e"></script><script src="makers.js?v=20261210e"></script><script src="play.js?v=20261210e"></script><script src="pack.js?v=20261210e"></script><script src="app.js?v=20261210e"></script><script src="tips.js?v=20261210e"></script><script src="views.js?v=20261210e"></script>
+<script src="config.js?v=20261211a"></script>
+<script src="i18n.js?v=20261211a"></script><script src="i18n_es.js?v=20261211a"></script>
+<script src="gen.js?v=20261211a"></script><script src="render.js?v=20261211a"></script><script src="export.js?v=20261211a"></script><script src="godot.js?v=20261211a"></script><script src="assets.js?v=20261211a"></script><script src="library.js?v=20261211a"></script><script src="makers.js?v=20261211a"></script><script src="play.js?v=20261211a"></script><script src="pack.js?v=20261211a"></script><script src="app.js?v=20261211a"></script><script src="tips.js?v=20261211a"></script><script src="views.js?v=20261211a"></script>
 </body>
 </html>

@@ -80,6 +80,7 @@
   function place0(it) {
     const n = (it.name + " " + (it.key || "")).toLowerCase(), c = it.cat || "";
     if (it.src === "import") return ["Imported", "Your art"];
+    if (it.src === "made" && it.madeKind === "upload") return ["My Stuff"];
     if (it.src === "made") return ["Generated", it.madeKind === "house" ? "Houses" : "Threadlings"];
     // "Group/Sub" names nest a folder inside a folder, e.g. Enemies > Storyvores > Storyvores with Lantern
     if (it.ref && it.ref.quest === "The Musician's Quest" && /^bonfire sign/i.test(it.name)) return ["Props", "Signs"];

@@ -386,7 +386,11 @@ cv.addEventListener("pointerup", () => { if (drag && drag.mode === "paint" && !p
 cv.addEventListener("pointerleave", () => { brushAt = null; redraw(); });
 cv.addEventListener("contextmenu", (e) => e.preventDefault());
 cv.addEventListener("dragover", (e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
-cv.addEventListener("drop", (e) => { e.preventDefault(); const id = e.dataTransfer.getData("text/x-asset"); if (!id) return; const r = cv.getBoundingClientRect(), [wx, wy] = toWorld(e.clientX - r.left, e.clientY - r.top);
+cv.addEventListener("drop", async (e) => { e.preventDefault();
+  if (e.dataTransfer.files && e.dataTransfer.files.length && !e.dataTransfer.getData("text/x-asset")) { /* a picture from the computer: into My Stuff, and placed where it was dropped */
+    const r0 = cv.getBoundingClientRect(), [px, py] = toWorld(e.clientX - r0.left, e.clientY - r0.top), files = e.dataTransfer.files, ids = (await uploadArt(files, true)) || [];
+    ids.forEach((nid, i) => addAsset(nid, addRole === "player" && i ? "scenery" : addRole, px + i * 48, py)); return; }
+  const id = e.dataTransfer.getData("text/x-asset"); if (!id) return; const r = cv.getBoundingClientRect(), [wx, wy] = toWorld(e.clientX - r.left, e.clientY - r.top);
   const kp = e.dataTransfer.getData("text/x-kit"); if (kp) { try { const p = JSON.parse(kp); addKitPiece(p, wx, wy); return; } catch (err) { } }
   addAsset(id, addRole, wx, wy); });
 
@@ -536,7 +540,7 @@ function renderRoles() {
 }
 function renderLibrary() {
   if (!A) return; const tree = libraryTree(), allowed = ROLE_FOLDERS[addRole], g = $("libgrid"), crumbs = $("cats"); g.innerHTML = ""; crumbs.innerHTML = "";
-  const tops = Object.keys(tree).filter((f) => !HIDE_FOLDERS.includes(f) && (!allowed || allowed.includes(f)));
+  const tops = Object.keys(tree).filter((f) => f !== MY && !HIDE_FOLDERS.includes(f) && (!allowed || allowed.includes(f)));
   const q = libQ.trim().toLowerCase();
   const crumb = (label, path) => { const b = document.createElement("button"); b.textContent = titleCase(label); b.className = path.length === libPath.length ? "on" : ""; b.onclick = () => { libPath = path; renderLibrary(); }; crumbs.appendChild(b); };
   if (q) { /* search looks through all the art, whatever role is picked */
@@ -546,10 +550,12 @@ function renderLibrary() {
     for (const it of hits) g.appendChild(assetTile(it, addRole));
     if (!hits.length) g.innerHTML = '<div class="libnote">Nothing matches. Try another word.</div>'; return;
   }
+  if (libPath[0] === MY) { crumb("All the art", []); const sp = document.createElement("i"); sp.textContent = "›"; crumbs.append(sp); crumb(MY, [MY]); renderMyStuff(g); return; }
   if (addRole === "enemy") { /* enemies go straight to their families: InkDrinkers, MemoryMoths, Storyvores */
     const subs = tree.Enemies || {}, inside = libPath.join("/"), pre = inside ? inside + "/" : "";
     crumb("Enemies", []); for (let i = 0; i < libPath.length; i++) { const sp = document.createElement("i"); sp.textContent = "›"; crumbs.append(sp); crumb(libPath[i], libPath.slice(0, i + 1)); }
     if (subs[inside]) { for (const it of subs[inside]) g.appendChild(assetTile(it, addRole)); return; }
+    if (!libPath.length) g.appendChild(myStuffTile());
     const groups = {}; for (const [k, list] of Object.entries(subs)) if (k.startsWith(pre)) { const head = k.slice(pre.length).split("/")[0]; (groups[head] = groups[head] || []).push(...list); }
     for (const name of Object.keys(groups).sort((a, b) => a.localeCompare(b))) { const t = folderTile(name, groups[name], () => { libPath = [...libPath, name]; renderLibrary(); }); if (!libPath.length) t.classList.add("big"); g.appendChild(t); }
     return;
@@ -561,11 +567,13 @@ function renderLibrary() {
   for (let i = 0; i < libPath.length; i++) { const s = document.createElement("i"); s.textContent = "›"; crumbs.append(s); crumb(String(libPath[i]).replace(/^kit:/, ""), libPath.slice(0, i + 1)); }
   if (libPath[0] === PICKS) { for (const it of [...made, ...picks]) g.appendChild(assetTile(it, addRole)); return; }
   if (String(libPath[0]).startsWith("kit:")) { const kit = KITS.find((k) => "kit:" + k.name === libPath[0]); if (kit) { const n = document.createElement("div"); n.className = "libnote kitnote"; n.textContent = tr(kit.note); g.appendChild(n); for (const p of kit.pieces) { const t = kitTile(p); if (t) g.appendChild(t); } } return; }
-  if (!libPath.length && addRole === "powerup") { /* power-ups come in kits, named for what they give: only the kits show */
+  if (!libPath.length && addRole === "powerup") { /* power-ups come in kits, named for what they give: only the kits (and the team's own art) show */
+    g.appendChild(myStuffTile());
     for (const kit of KITS) { if (!kit.pieces.some((p) => p.role === "powerup")) continue; const items = kitItems(kit); if (!items.length) continue; const t = folderTile(kit.name, items, () => { libPath = ["kit:" + kit.name]; renderLibrary(); }); t.classList.add("big", "kit"); g.appendChild(t); }
     return;
   }
   if (!libPath.length) {
+    g.appendChild(myStuffTile());
     const pk = folderTile(PICKS, [...made, ...picks], () => { libPath = [PICKS]; renderLibrary(); }); pk.classList.add("big", "picks"); g.appendChild(pk);
     for (const f of tops.sort((a, b) => (window.TBLibrary.ORDER.indexOf(a) + 99) % 99 - (window.TBLibrary.ORDER.indexOf(b) + 99) % 99)) { const items = Object.values(tree[f]).flat(); if (items.length) g.appendChild(folderTile(f, items, () => { libPath = [f]; renderLibrary(); })); }
     return;
@@ -578,6 +586,11 @@ function renderLibrary() {
   for (const name of names) g.appendChild(folderTile(name || "Everything", groups[name], () => { libPath = [...libPath, name]; renderLibrary(); }));
 }
 $("q").oninput = () => { libQ = $("q").value; renderLibrary(); };
+$("myFile").onchange = async (e) => { const f = e.target.files; await uploadArt(f); e.target.value = ""; };
+// Pictures dropped on the library go into My Stuff.
+$("libgrid").addEventListener("dragover", (e) => { if ([...(e.dataTransfer.types || [])].includes("Files")) { e.preventDefault(); $("libgrid").classList.add("dropping"); } });
+$("libgrid").addEventListener("dragleave", () => $("libgrid").classList.remove("dropping"));
+$("libgrid").addEventListener("drop", (e) => { if (!e.dataTransfer.files || !e.dataTransfer.files.length) return; e.preventDefault(); $("libgrid").classList.remove("dropping"); uploadArt(e.dataTransfer.files); });
 
 // ---------- the panel on the right ----------
 function seg(id, options, value, onpick) {
@@ -1177,7 +1190,58 @@ function renderH() {
 }
 async function registerImport(id, name, url, m = {}) {
   const img = new Image(); img.src = url; await img.decode();
-  A.items.set(id, { id, src: "made", key: id.slice(id.indexOf(":") + 1), img, x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight, ax: m.ax != null ? m.ax : img.naturalWidth / 2, ay: m.ay != null ? m.ay : img.naturalHeight - 4, frames: 1, name, display: name, cat: m.kind === "house" ? "Houses" : "Threadlings", madeKind: m.kind, folder: ["Generated", m.kind === "house" ? "Houses" : "Threadlings"] });
+  A.items.set(id, { id, src: "made", key: id.slice(id.indexOf(":") + 1), img, x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight, ax: m.ax != null ? m.ax : img.naturalWidth / 2, ay: m.ay != null ? m.ay : img.naturalHeight - 4, frames: 1, name, display: name, cat: m.kind === "upload" ? MY : m.kind === "house" ? "Houses" : "Threadlings", madeKind: m.kind, folder: m.kind === "upload" ? [MY] : ["Generated", m.kind === "house" ? "Houses" : "Threadlings"] });
+}
+// ---------- My Stuff: the team's own art, uploaded from their computer ----------
+// Each picture is trimmed to what's drawn, kept at most 512 px across, and saved inside the game, so it travels with it
+// to the Village, the downloaded game and the Godot project.
+const MY = "My Stuff", MY_MAX = 512;
+const myStuff = () => [...A.items.values()].filter((i) => i.src === "made" && i.madeKind === "upload");
+const readURL = (f) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });
+function prepArt(im) {
+  let w = im.naturalWidth || 256, h = im.naturalHeight || 256;
+  const c0 = document.createElement("canvas"); c0.width = w; c0.height = h; const g0 = c0.getContext("2d"); g0.drawImage(im, 0, 0, w, h);
+  const d = g0.getImageData(0, 0, w, h).data; let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null; /* nothing drawn */
+  const cw = x1 - x0 + 1, ch = y1 - y0 + 1, k = Math.min(1, MY_MAX / Math.max(cw, ch)), ow = Math.max(1, Math.round(cw * k)), oh = Math.max(1, Math.round(ch * k));
+  const c = document.createElement("canvas"); c.width = ow; c.height = oh; const g = c.getContext("2d");
+  g.imageSmoothingEnabled = k < 1; g.imageSmoothingQuality = "high"; g.drawImage(c0, x0, y0, cw, ch, 0, 0, ow, oh);
+  let url = c.toDataURL("image/png"); if (url.length > 450000) { const wp = c.toDataURL("image/webp", 0.9); if (wp.startsWith("data:image/webp") && wp.length < url.length) url = wp; }
+  return { url, w: ow, h: oh, ax: ow / 2, ay: oh - 2 };
+}
+async function uploadArt(files, placed) {
+  const pics = [...(files || [])].filter((f) => /^image\//.test(f.type) || /\.(png|jpe?g|gif|webp|svg)$/i.test(f.name));
+  if (!pics.length) { toast("Pick a picture: PNG, JPG, GIF, WebP or SVG."); return; }
+  let added = 0; const ids = [];
+  for (const f of pics.slice(0, 20)) {
+    if (f.size > 15e6) { toast(tr("{n} is too big. Pictures can be up to 15 MB.", { n: f.name })); continue; }
+    try {
+      const src = await readURL(f), im = new Image(); im.src = src; await im.decode();
+      const out = prepArt(im); if (!out) { toast(tr("{n} looks empty: there's nothing drawn in it.", { n: f.name })); continue; }
+      let hh = 0; for (let i = 0; i < out.url.length; i += 7) hh = (hh * 31 + out.url.charCodeAt(i)) | 0;
+      const id = "made:upload_" + (hh >>> 0).toString(36); if (A.get(id)) { added++; ids.push(id); continue; }
+      const base = (f.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_\-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40)) || "My picture";
+      const used = new Set([...A.items.values()].filter((i) => i.src === "made").map((i) => nameKey(i.name))); let name = base, n = 2; while (used.has(nameKey(name))) name = base + " " + n++;
+      const meta = { name, url: out.url, ax: out.ax, ay: out.ay, kind: "upload" }; await registerImport(id, name, out.url, meta); P.imports[id] = meta; added++; ids.push(id);
+    } catch (e) { toast(tr("Couldn't read {n}. Try saving it as a PNG.", { n: f.name })); }
+  }
+  if (!added) return ids;
+  libTree = null; libQ = ""; if ($("q")) $("q").value = ""; libPath = [MY]; showTab("add"); renderLibrary(); markDirty();
+  if (placed) toast(added === 1 ? tr("Added to My Stuff and put in your world.") : tr("{n} pictures added to My Stuff and put in your world.", { n: added }), 4200); else
+  toast(added === 1 ? tr("Added to My Stuff. Click it to put it in your world.") : tr("{n} pictures added to My Stuff. Click one to put it in your world.", { n: added }), 4200);
+  return ids;
+}
+function removeMyArt(it) {
+  if (allLayers().some((l) => l.asset === it.id) || (P.scenes || []).some((r) => (r.layers || []).some((l) => l.asset === it.id))) { toast("It's in your game. Take it out of every scene first, then you can remove it."); return; }
+  A.items.delete(it.id); delete P.imports[it.id]; libTree = null; renderLibrary(); markDirty(); toast(tr("{n} removed from My Stuff.", { n: it.name }));
+}
+function myStuffTile() { const it = myStuff(), t = folderTile(MY, it, () => { libPath = [MY]; libQ = ""; renderLibrary(); }); t.classList.add("big", "mystuff"); if (!it.length) t.querySelector("small").textContent = tr("Add your own art"); return t; }
+function renderMyStuff(g) {
+  const n = document.createElement("div"); n.className = "libnote"; n.textContent = tr("Your own pictures. Add drawings, photos or pixel art from your computer: they're saved inside your game. Pictures with a see-through background look best."); g.appendChild(n);
+  const up = document.createElement("div"); up.className = "asset upload"; up.title = tr("Add pictures from your computer (or drop them here)");
+  up.innerHTML = `<div class="plus">+</div><span>${esc(tr("Add your own art"))}</span>`; up.onclick = () => $("myFile").click(); g.appendChild(up);
+  for (const it of myStuff()) { const t = assetTile(it, addRole); const x = document.createElement("button"); x.className = "rm"; x.textContent = "×"; x.title = tr("Remove from My Stuff"); x.onclick = (e) => { e.stopPropagation(); removeMyArt(it); }; t.appendChild(x); g.appendChild(t); }
 }
 async function keepMade(kind) {
   const out = kind === "house" ? MK.hOut : MK.tOut; if (!out) return null;
