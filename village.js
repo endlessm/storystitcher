@@ -164,6 +164,7 @@
   function ensureCard(meta, fresh) {
     if (hidden.has(meta.id)) return;
     const key = keyOf(meta.team, meta.title); let g = games.get(key);
+    if (!g && meta.id) { const old = [...games.values()].find((x) => x.id === meta.id); if (old) { applyRename(old, meta.team, meta.title); g = old; } } /* renamed on another screen */
     if (g) {
       if ((meta.created || 0) < g.created) return;
       g.id = meta.id; if (meta.created) g.created = meta.created;
@@ -324,6 +325,15 @@
     } catch (e) { }
   }
   // ---------- full screen play ----------
+  // A game's new name: its card, its place in the list, and the title card when it's played.
+  function applyRename(g, team, title) {
+    const key = keyOf(team, title); if (g.key !== key) { games.delete(g.key); g.key = key; g.vkey = key; games.set(key, g); }
+    g.team = team; g.title = title;
+    if (g.pkg) { g.pkg = { ...g.pkg, title, team }; }
+    if (g.card) { const b = g.card.querySelector(".t b"), sm = g.card.querySelector(".t small"); if (b) b.textContent = title || tr("Untitled game"); if (sm) sm.textContent = tr("by {team}", { team: team || tr("a team") });
+      const x = g.card.querySelector(".del"); if (x) x.setAttribute("aria-label", "Remove " + (title || "this game") + " from the Village"); }
+    syncHeart(g);
+  }
   async function openFull(g) {
     if (!g.pkg) { try { const html = await fetchPkgHtml(g.id); if (html) { const p = fromHTML(html); if (p) { g.pkg = p; await window.TBPlay.load(p); } } } catch (e) { } }
     if (!g.pkg) return;
@@ -335,7 +345,7 @@
   function closeFull() { if (!full) return; full.stop(); full = null; fullG = null; $("full").classList.remove("on"); for (const x of games.values()) if (x.engine) x.engine.pause(false); }
   $("fullBack").onclick = closeFull;
   $("fullRemove").onclick = () => { if (fullG) askRemove(fullG); };
-  addEventListener("keydown", (e) => { if (e.key === "Escape") { if ($("mAdmin").classList.contains("on")) closeAdmin(); else if ($("mWs").classList.contains("on")) closeWs(); else if ($("mDel").classList.contains("on")) closeRemove(); else if (full) closeFull(); else $("mRev").classList.remove("on"); } });
+  addEventListener("keydown", (e) => { if (e.key === "Escape") { if ($("mRen").classList.contains("on")) closeRename(); else if ($("mAdmin").classList.contains("on")) closeAdmin(); else if ($("mWs").classList.contains("on")) closeWs(); else if ($("mDel").classList.contains("on")) closeRemove(); else if (full) closeFull(); else $("mRev").classList.remove("on"); } });
   // ---------- admin view: the facilitator tools, behind the PIN ----------
   let admin = false; try { admin = sessionStorage.getItem("tbv_admin") === "1" && !!pinMem; } catch (e) { }
   function setAdmin(on) {
@@ -357,6 +367,37 @@
   setAdmin(admin);
   // While previews are being made, the Admin button shows how far it has got.
   { const tb = $("bThumbs"); new MutationObserver(() => { const t = (tb.querySelector("b") || tb).textContent; adminNote.cap = /^Capturing|^Previews made|blank/.test(t) ? t : ""; adminLabel(); }).observe(tb, { childList: true, characterData: true, subtree: true }); }
+  // ---------- rename games (admin) ----------
+  function renderRename() {
+    const box = $("renList"), q = $("renQ").value.trim().toLowerCase(); box.textContent = "";
+    const list = [...games.values()].filter((g) => g.id).sort((a, b) => b.created - a.created).filter((g) => !q || ((g.title || "") + " " + (g.team || "")).toLowerCase().includes(q));
+    if (!list.length) { const p = document.createElement("p"); p.textContent = tr("No games match."); box.append(p); return; }
+    for (const g of list.slice(0, 200)) {
+      const row = document.createElement("div"); row.className = "ren";
+      const im = g.thumb ? Object.assign(document.createElement("img"), { src: g.thumb, alt: "" }) : Object.assign(document.createElement("div"), { className: "noimg" });
+      const f = (lab, val, max) => { const w = document.createElement("div"), l = document.createElement("label"), i = document.createElement("input"); l.textContent = tr(lab); i.value = val || ""; i.maxLength = max; i.className = "no-i18n"; w.append(l, i); return [w, i]; };
+      const [wt, it] = f("Game name", g.title, 40), [wm, im2] = f("Team", g.team, 30);
+      const go = document.createElement("button"); go.className = "go"; go.textContent = tr("Save"); go.disabled = true;
+      const msg = document.createElement("div"); msg.className = "msg";
+      const dirty = () => { go.disabled = !it.value.trim() || (it.value.trim() === (g.title || "") && im2.value.trim() === (g.team || "")); };
+      it.oninput = im2.oninput = () => { dirty(); msg.textContent = ""; msg.className = "msg"; };
+      const save = async () => {
+        if (go.disabled) return; const title = it.value.trim(), team = im2.value.trim() || g.team || "";
+        const other = games.get(keyOf(team, title)); if (other && other !== g) { msg.className = "msg err"; msg.textContent = tr("Another game already has that name and team."); return; }
+        go.disabled = true; msg.className = "msg"; msg.textContent = tr("Saving…");
+        try { const o = await post({ action: "rename", pin: pinMem, id: g.id, title, team });
+          if (o && o.ok) { applyRename(g, o.team, o.title); it.value = o.title; im2.value = o.team; msg.textContent = tr("Saved."); render(); }
+          else { msg.className = "msg err"; msg.textContent = o && o.error === "wrong-pin" ? tr("That PIN isn't right.") : (o && o.error) || tr("Couldn't rename it. Try again."); dirty(); }
+        } catch (e) { msg.className = "msg err"; msg.textContent = tr("Can't reach the Village folder. Check the connection and try again."); dirty(); }
+      };
+      go.onclick = save; for (const i of [it, im2]) i.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } });
+      row.append(im, wt, wm, go, msg); box.append(row);
+    }
+  }
+  function openRename() { if (!LIVE) return; $("mAdmin").classList.remove("on"); $("renQ").value = ""; renderRename(); $("mRen").classList.add("on"); $("renQ").focus(); }
+  const closeRename = () => $("mRen").classList.remove("on");
+  $("bRename").onclick = openRename; $("renClose").onclick = closeRename; $("renQ").oninput = renderRename;
+  $("mRen").addEventListener("click", (e) => { if (e.target === $("mRen")) closeRename(); });
   // ---------- controls ----------
   const setFilter = (f) => { filter = f; $("fSession").classList.toggle("on", f === "session"); $("fAll").classList.toggle("on", f === "all"); render(); };
   $("fSession").onclick = () => setFilter("session"); $("fAll").onclick = () => setFilter("all");
