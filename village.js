@@ -11,12 +11,14 @@
     if (adminNote.held) { const n = document.createElement("span"); n.className = "badge"; n.textContent = adminNote.held; n.title = tr2("Games waiting for a check"); ab.appendChild(n); } }
   const games = new Map(); /* key (team + title) -> { id, team, title, created, votes, pkg, card, engine } */
   const seenIds = new Set();
-  let since = 0, filter = "session", full = null, fullG = null, holdAll = false;
-  try { since = +localStorage.getItem("tbv_since") || 0; } catch (e) { }
-  // Workshops: each "New Workshop" starts one, with a name, and All Day shows each in its own section (kept on this screen).
-  let shops = []; try { shops = JSON.parse(localStorage.getItem("tbv_workshops") || "[]") || []; } catch (e) { }
-  if (!shops.length && since) shops = [{ label: "", start: since }]; /* a workshop started before they had names */
-  const saveShops = () => { try { localStorage.setItem("tbv_workshops", JSON.stringify(shops)); localStorage.setItem("tbv_since", String(since)); } catch (e) { } };
+  let filter = "all", full = null, fullG = null, holdAll = false;
+  try { if (localStorage.getItem("tbv_view") === "session") filter = "session"; } catch (e) { }
+  // Sessions: the admin starts one before each group. They're kept by the Village script, so every screen has the same ones;
+  // a game belongs to the newest session started before it arrived, and games from before any session are in General.
+  let sessions = []; try { sessions = JSON.parse(localStorage.getItem("tbv_sessions") || "[]") || []; } catch (e) { }
+  const setSessions = (list) => { sessions = (list || []).slice().sort((a, b) => a.start - b.start); try { localStorage.setItem("tbv_sessions", JSON.stringify(sessions)); } catch (e) { } };
+  // Previews: kept on this screen too, so they show the moment the page opens; the script's copy refreshes them.
+  let thumbMap = {};
   // Games a facilitator removed while the Village script couldn't delete files: kept off this screen.
   let hidden = new Set(); try { hidden = new Set(JSON.parse(localStorage.getItem("tbv_hidden") || "[]")); } catch (e) { }
   const hideHere = (id) => { hidden.add(id); try { localStorage.setItem("tbv_hidden", JSON.stringify([...hidden])); } catch (e) { } };
@@ -35,14 +37,14 @@
     const u = C.endpoint + "?" + new URLSearchParams({ ...params, code: C.code || "" }).toString();
     const r = await fetch(u, { redirect: "follow" }); if (!r.ok) throw new Error("HTTP " + r.status); return r.json();
   }
-  let thumbsBusy = false;
+  let thumbsBusy = false, lastThumbs = 0;
   function markThumbsReady() { if (thumbsReady) return; thumbsReady = true; for (const g of games.values()) { if (g.card && !g.thumb) { try { io.unobserve(g.card); io.observe(g.card); } catch (e) { } } } }
   async function loadThumbs() {
     if (!LIVE) { markThumbsReady(); return; }
-    if (thumbsBusy) return; thumbsBusy = true;
+    if (thumbsBusy) return; thumbsBusy = true; lastThumbs = Date.now();
     try {
       const o = await api({ action: "thumbs" });   /* GET: an older backend just returns the game list (no .thumbs), never a write */
-      if (o && o.thumbs) { thumbsSupported = true; for (const g of games.values()) { const th = g.id && o.thumbs[g.id]; if (th && th !== g.thumb) { g.thumb = th; showThumb(g); } } }
+      if (o && o.thumbs) { thumbsSupported = true; thumbMap = o.thumbs; cache.put("__thumbs", o.thumbs); for (const g of games.values()) { const th = g.id && o.thumbs[g.id]; if (th && th !== g.thumb) { g.thumb = th; showThumb(g); } } }
     } catch (e) { }
     thumbsBusy = false; markThumbsReady();
   }
@@ -81,9 +83,9 @@
   const io = new IntersectionObserver((entries) => { for (const e of entries) { const g = e.target._g; if (!g || g.thumb || !thumbsReady) continue;
     if (e.isIntersecting) { if (!g.engine) loadGame(g); else g.engine.pause(false); }
     else if (g.engine) g.engine.pause(true); } }, { rootMargin: "300px" });
-  function showThumb(g) { if (!g.thumbImg || !g.thumb) return; g.thumbImg.src = g.thumb; g.thumbImg.hidden = false; if (g.canvas) g.canvas.hidden = true; if (g.engine) { g.engine.stop(); g.engine = null; } }
+  function showThumb(g) { if (!g.thumbImg || !g.thumb) return; g.thumbImg.src = g.thumb; g.thumbImg.hidden = false; if (g.canvas) g.canvas.hidden = true; if (g.card) g.card.classList.remove("waiting"); if (g.engine) { g.engine.stop(); g.engine = null; } }
   function makeCard(g, fresh) {
-    const d = document.createElement("div"); d.className = "card" + (fresh ? " arrive" : ""); d._g = g;
+    const d = document.createElement("div"); d.className = "card waiting" + (fresh ? " arrive" : ""); d._g = g;
     const cv = document.createElement("canvas"); d.appendChild(cv);
     const im = document.createElement("img"); im.className = "thumb"; im.alt = ""; im.hidden = true; d.appendChild(im);
     const pb = document.createElement("button"); pb.className = "play"; pb.setAttribute("aria-label", "Play " + (g.title || "this game")); pb.innerHTML = "<span>▶ Play</span>"; pb.onclick = () => openFull(g); d.appendChild(pb);
@@ -105,14 +107,15 @@
     if (LIVE) try { const r = await fetch(C.endpoint, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "vote", code: C.code || "", key: g.vkey }) }); const o = await r.json(); if (o && o.ok && o.votes != null) { g.votes = o.votes; syncHeart(g); } } catch (e) { }
   }
   function render() {
-    const grid = $("grid"), list = [...games.values()].filter((g) => !g.held && (filter === "all" || g.created >= since)).sort((a, b) => b.created - a.created);
-    const n = (k) => tr(k === 1 ? "{n} game" : "{n} games", { n: k }), cur = shops[shops.length - 1];
-    $("count").textContent = (filter === "session" && cur && cur.label ? cur.label + " · " : "") + n(list.length);
+    const grid = $("grid"), list = [...games.values()].filter((g) => !g.held).sort((a, b) => b.created - a.created);
+    const n = (k) => tr(k === 1 ? "{n} game" : "{n} games", { n: k });
+    $("count").textContent = n(list.length);
     let nodes = list.map((g) => g.card);
-    if (filter === "all" && shops.length) { /* All Day: the newest workshop first, each with its own heading */
-      nodes = []; const ends = shops.map((w, i) => (shops[i + 1] ? shops[i + 1].start : Infinity));
-      for (let i = shops.length - 1; i >= 0; i--) { const mine = list.filter((g) => g.created >= shops[i].start && g.created < ends[i]); nodes.push(head(shops[i], mine.length), ...mine.map((g) => g.card)); }
-      const early = list.filter((g) => g.created < shops[0].start); if (early.length) nodes.push(head(null, early.length), ...early.map((g) => g.card));
+    if (filter === "session") { /* General first, then each session, newest first */
+      nodes = []; const ss = sessions, ends = ss.map((w, i) => (ss[i + 1] ? ss[i + 1].start : Infinity));
+      const general = ss.length ? list.filter((g) => g.created < ss[0].start) : list;
+      if (general.length || !ss.length) nodes.push(head(null, general.length), ...general.map((g) => g.card));
+      for (let i = ss.length - 1; i >= 0; i--) { const mine = list.filter((g) => g.created >= ss[i].start && g.created < ends[i]); nodes.push(head(ss[i], mine.length), ...mine.map((g) => g.card)); }
     }
     const want = new Set(nodes);
     for (const el of [...grid.querySelectorAll(".card, .wsHead")]) if (!want.has(el)) { el.remove(); }
@@ -123,12 +126,15 @@
   }
   const heads = new Map();
   function head(w, count) {
-    const k = w ? w.start : 0; let d = heads.get(k);
-    if (!d) { d = document.createElement("div"); d.className = "wsHead"; const b = document.createElement("b"), s = document.createElement("span"); d.append(b, s);
-      if (w) { const x = document.createElement("button"); x.className = "del"; x.title = "Remove this workshop (facilitators)"; x.innerHTML = TRASH; x.onclick = () => askRemoveShop(w); d.append(x); }
+    const k = w ? w.id || w.start : "general"; let d = heads.get(k);
+    if (!d) { d = document.createElement("div"); d.className = "wsHead" + (w ? "" : " general"); const b = document.createElement("b"), sp = document.createElement("span"); d.append(b, sp);
+      if (w) { const x = document.createElement("button"); x.className = "del"; x.title = "Remove this session (admin)"; x.innerHTML = TRASH; x.onclick = () => askRemoveShop(w); d.append(x); }
       heads.set(k, d); }
-    const b = d.firstChild; if (d.querySelector(".del")) d.querySelector(".del").setAttribute("aria-label", tr("Remove this workshop") + ": " + (w.label || "")); if (w && w.label) { b.textContent = w.label; b.className = "no-i18n"; } else { b.className = ""; b.textContent = w ? tr("Workshop from {time}", { time: new Date(w.start).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }) : tr("Before the first workshop"); }
-    d.children[1].textContent = tr(count === 1 ? "{n} game" : "{n} games", { n: count }); return d;
+    const b = d.firstChild;
+    if (w) { const when = new Date(w.start).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }); b.textContent = w.label || tr("Session from {time}", { time: when }); b.className = w.label ? "no-i18n" : ""; d.querySelector(".del").setAttribute("aria-label", tr("Remove this session") + ": " + (w.label || "")); }
+    else { b.className = ""; b.textContent = tr("General"); }
+    d.children[1].textContent = tr(count === 1 ? "{n} game" : "{n} games", { n: count }) + (w && w.label ? " · " + new Date(w.start).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "");
+    return d;
   }
   function renderReview() {
     const box = $("revList"), held = [...games.values()].filter((g) => g.held).sort((a, b) => a.created - b.created);
@@ -156,10 +162,17 @@
     try {
       if (!g.pkg) { const html = await fetchPkgHtml(g.id); if (!html) throw 0; const pkg = fromHTML(html); if (!pkg) throw 0; g.pkg = pkg; }
       await window.TBPlay.load(g.pkg);
-      if (g.card && g.card.isConnected && g.canvas && !g.engine) g.engine = window.TBPlay.create(g.canvas, g.pkg, { mode: "attract", fps: 12, lang: window.TBi18n && window.TBi18n.lang });
+      // A game with no preview yet gets one now, shared with every screen, so nobody waits for "Make previews".
+      const url = await snapQueue(g.pkg);
+      if (url && !g.thumb) { g.thumb = url; thumbMap[g.id] = url; cache.put("__thumbs", thumbMap); showThumb(g);
+        if (LIVE && g.id && thumbsSupported) fetch(C.endpoint, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "thumb", code: C.code || "", id: g.id, thumb: url }) }).catch(() => { }); }
+      else if (!g.thumb && g.card && g.card.isConnected && g.canvas && !g.engine) { g.engine = window.TBPlay.create(g.canvas, g.pkg, { mode: "attract", fps: 12, lang: window.TBi18n && window.TBi18n.lang }); g.card.classList.remove("waiting"); }
     } catch (e) { }
     g.loading = false;
   }
+  // One preview at a time, so a screenful of new games doesn't draw them all at once.
+  let snapChain = Promise.resolve();
+  function snapQueue(pkg) { const job = snapChain.then(() => snapGame(pkg).catch(() => null)); snapChain = job.then(() => null, () => null); return job; }
   // Build or refresh a card from the list metadata alone (no package yet).
   function ensureCard(meta, fresh) {
     if (hidden.has(meta.id)) return;
@@ -173,7 +186,7 @@
       if (meta.thumb && meta.thumb !== g.thumb) { g.thumb = meta.thumb; showThumb(g); }
       return;
     }
-    g = { key, vkey: key, id: meta.id, team: meta.team, title: meta.title, created: meta.created || Date.now(), votes: meta.votes || 0, held: !!meta.held, why: meta.why, thumb: meta.thumb || null, pkg: null };
+    g = { key, vkey: key, id: meta.id, team: meta.team, title: meta.title, created: meta.created || Date.now(), votes: meta.votes || 0, held: !!meta.held, why: meta.why, thumb: meta.thumb || (meta.id && thumbMap[meta.id]) || null, pkg: null };
     games.set(key, g); makeCard(g, fresh); io.observe(g.card);
   }
   function dropGame(g) {
@@ -185,8 +198,8 @@
   try { pinMem = sessionStorage.getItem("tbv_pin") || ""; } catch (e) { }
   // Removing a workshop takes away its section and name; its games stay in the Village, in the workshop before it.
   function askRemoveShop(w) {
-    pending = { shop: w }; $("mDelT").textContent = "Remove this workshop?";
-    $("mDelWhat").textContent = "“" + (w.label || tr("Workshop from {time}", { time: new Date(w.start).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) })) + "” and its heading leave All Day. Its games stay in the Village and join the workshop before it.";
+    pending = { shop: w }; $("mDelT").textContent = tr("Remove this session?");
+    $("mDelWhat").textContent = "“" + (w.label || tr("Session from {time}", { time: new Date(w.start).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) })) + "” " + tr("and its heading go from every screen. Its games stay in the Village and join the session before it (or General).");
     delPinField(); $("mDelErr").textContent = ""; $("mDel").classList.add("on"); (admin ? $("mDelGo") : $("mDelPin")).focus();
   }
   function askRemove(g) {
@@ -199,11 +212,15 @@
   function closeRemove() { pending = null; $("mDel").classList.remove("on"); }
   async function doRemove() {
     const g = pending; if (!g) return; const pin = $("mDelPin").value.trim();
-    if (g.shop) { /* a workshop: only this screen keeps workshops, so the PIN is checked here */
+    if (g.shop) { /* a session: removed on the Village script, so it goes from every screen */
       if (!pin) { $("mDelErr").textContent = "Type the facilitator PIN."; $("mDelPin").focus(); return; }
       if (!(await pinOk(pin))) { $("mDelErr").textContent = "That PIN isn't right."; $("mDelPin").select(); return; }
-      shops = shops.filter((x) => x !== g.shop); heads.delete(g.shop.start);
-      since = shops.length ? shops[shops.length - 1].start : 0; saveShops(); unlocked(pin); closeRemove(); render(); return;
+      $("mDelGo").disabled = true; $("mDelErr").textContent = tr("Removing…");
+      try { const o = await post({ action: "unsession", pin, id: g.shop.id });
+        if (o && o.ok) { setSessions(o.sessions); heads.delete(g.shop.id); unlocked(pin); closeRemove(); render(); }
+        else $("mDelErr").textContent = o && o.error === "wrong-pin" ? "That PIN isn't right." : scriptSays(o, "Couldn't remove it. Try again.");
+      } catch (e) { $("mDelErr").textContent = "Can't reach the Village folder. Check the connection and try again."; }
+      $("mDelGo").disabled = false; return;
     }
     if (!pin) { $("mDelErr").textContent = "Type the facilitator PIN."; $("mDelPin").focus(); return; }
     if (!(await pinOk(pin))) { $("mDelErr").textContent = "That PIN isn't right."; $("mDelPin").select(); return; }
@@ -306,11 +323,12 @@
       /* a game removed on any screen (or from the Drive folder) leaves every screen */
       const live = new Set(out.games.map((m) => m.id));
       for (const g of [...games.values()]) if (g.id && !live.has(g.id)) dropGame(g);
-      holdAll = !!out.holdAll;
+      holdAll = !!out.holdAll; if (Array.isArray(out.sessions)) setSessions(out.sessions);
       for (const m of out.games) { const isFresh = !first && !seenIds.has(m.id) && !hidden.has(m.id); seenIds.add(m.id); ensureCard(m, isFresh); }
       render();
       try { localStorage.setItem("tbv_list", JSON.stringify(out.games.map((m) => ({ id: m.id, team: m.team, title: m.title, created: m.created, votes: m.votes, held: m.held, why: m.why, thumb: m.thumb })))); } catch (e) { }
-      if (first || [...games.values()].some((g) => g.id && !g.thumb)) loadThumbs();
+      /* previews for games that arrived since: at most once a minute (the whole set is a few MB) */
+      if (!first && Date.now() - lastThumbs > 60000 && [...games.values()].some((g) => g.id && !g.thumb && !g.held)) loadThumbs();
       first = false;
     } catch (e) { $("banner").textContent = "Can't reach the Village folder right now. Games will appear when the connection comes back."; $("banner").classList.add("on"); }
     busy = false;
@@ -399,13 +417,20 @@
   $("bRename").onclick = openRename; $("renClose").onclick = closeRename; $("renQ").oninput = renderRename;
   $("mRen").addEventListener("click", (e) => { if (e.target === $("mRen")) closeRename(); });
   // ---------- controls ----------
-  const setFilter = (f) => { filter = f; $("fSession").classList.toggle("on", f === "session"); $("fAll").classList.toggle("on", f === "all"); render(); };
+  const setFilter = (f) => { filter = f; $("fSession").classList.toggle("on", f === "session"); $("fAll").classList.toggle("on", f === "all"); try { localStorage.setItem("tbv_view", f); } catch (e) { } render(); };
+  setFilter(filter);
   $("fSession").onclick = () => setFilter("session"); $("fAll").onclick = () => setFilter("all");
   $("bNew").onclick = () => { closeAdmin(); $("wsLabel").value = ""; $("wsErr").textContent = ""; $("mWs").classList.add("on"); $("wsLabel").focus(); };
   const closeWs = () => $("mWs").classList.remove("on");
-  function startShop() {
-    const label = $("wsLabel").value.trim(); if (!label) { $("wsErr").textContent = "Give the workshop a name."; $("wsLabel").focus(); return; }
-    since = Date.now(); shops.push({ label, start: since }); saveShops(); closeWs(); setFilter("session");
+  async function startShop() {
+    const label = $("wsLabel").value.trim(); if (!label) { $("wsErr").textContent = tr("Give the session a name."); $("wsLabel").focus(); return; }
+    if (!LIVE) { setSessions([...sessions, { id: "s" + Date.now(), label, start: Date.now() }]); closeWs(); setFilter("session"); return; }
+    $("wsGo").disabled = true; $("wsErr").textContent = tr("Starting…");
+    try { const o = await post({ action: "session", pin: pinMem, label });
+      if (o && o.ok) { setSessions(o.sessions); closeWs(); setFilter("session"); }
+      else $("wsErr").textContent = o && o.error === "wrong-pin" ? tr("That PIN isn't right.") : scriptSays(o, tr("Couldn't start it. Try again."));
+    } catch (e) { $("wsErr").textContent = tr("Can't reach the Village folder. Check the connection and try again."); }
+    $("wsGo").disabled = false;
   }
   $("wsGo").onclick = startShop; $("wsNo").onclick = closeWs;
   $("wsLabel").addEventListener("keydown", (e) => { if (e.key === "Enter") startShop(); });
@@ -416,7 +441,10 @@
   $("bFs").onclick = () => { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); } catch (e) { } };
   renderReview();
   if (LIVE) {
-    try { const cl = JSON.parse(localStorage.getItem("tbv_list") || "null"); if (cl && cl.length) { for (const m of cl) ensureCard(m, false); render(); } } catch (e) { }
-    poll(); setInterval(poll, POLL);
+    (async () => {
+      try { const t = await cache.get("__thumbs"); if (t && typeof t === "object") thumbMap = t; } catch (e) { }
+      try { const cl = JSON.parse(localStorage.getItem("tbv_list") || "null"); if (cl && cl.length) { for (const m of cl) ensureCard(m, false); render(); } } catch (e) { }
+      loadThumbs(); poll(); setInterval(poll, POLL); /* the list and the previews at the same time */
+    })();
   } else samples();
 }

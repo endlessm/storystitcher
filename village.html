@@ -39,6 +39,10 @@ main{padding:6px max(3vw,16px) 40px}
 .card:hover{transform:translateY(-3px)}
 .card canvas{display:block;width:100%;aspect-ratio:1536/896;background:#161c2e;image-rendering:pixelated}
 .card canvas[hidden]{display:none}
+.card .thumb[hidden]{display:none}
+.card canvas{background:#eef2f4!important}
+.card.waiting canvas{background:linear-gradient(100deg,#eef2f4 30%,#f7f9fa 50%,#eef2f4 70%) 0 0/300% 100%!important;animation:shimmer 1.4s linear infinite}
+@keyframes shimmer{to{background-position:-150% 0}}
 .card .thumb{display:block;width:100%;aspect-ratio:1536/896;object-fit:cover;background:#161c2e;image-rendering:auto}
 .card .meta{display:flex;align-items:center;gap:10px;padding:10px 12px 12px}
 .card .t{flex:1;min-width:0}
@@ -70,6 +74,7 @@ main{padding:6px max(3vw,16px) 40px}
 #fullbar button.rm{background:transparent;color:#f5b18f;border:2px solid rgba(245,177,143,.6)}
 .wsHead{grid-column:1/-1;display:flex;align-items:baseline;gap:12px;margin:14px 0 -4px;padding-bottom:6px;border-bottom:3px solid #e6f2f4}
 .wsHead:first-child{margin-top:0}
+.wsHead.general b{color:#5b6170}
 .wsHead b{font:600 clamp(20px,1.8vw,28px) Fredoka;color:#485884}.wsHead span{font:700 15px Nunito;color:var(--muted);flex:1}.wsHead .del{width:38px;height:38px;align-self:center}
 #mWs{position:fixed;inset:0;z-index:60;background:rgba(22,28,46,.6);display:none;place-items:center;padding:16px}
 #mWs.on{display:grid}
@@ -167,7 +172,7 @@ body:not(.admin) .del,body:not(.admin) #fullRemove{display:none!important}
   <div><h1>Everyone Belongs Here</h1><div class="sub" id="sub">The StoryStitcher Village</div></div>
   <span class="sp"></span>
   <span class="count" id="count">0 games</span>
-  <div class="ctl"><span class="langsw" data-lang-toggle></span><button id="fSession" class="on">This Workshop</button><button id="fAll">All Day</button><button id="bFs">Full Screen</button><button id="bAdmin" title="Admin tools for facilitators (PIN)">Admin</button></div>
+  <div class="ctl"><span class="langsw" data-lang-toggle></span><button id="fAll" class="on">All Games</button><button id="fSession">Sort by Sessions</button><button id="bFs">Full Screen</button><button id="bAdmin" title="Admin tools for facilitators (PIN)">Admin</button></div>
 </header>
 <div class="banner" id="banner"></div>
 <main><div id="grid"><div class="empty" id="empty">Waiting for the first game…<small>Teams press “Send to Gallery” and their game appears here.</small></div></div></main>
@@ -192,7 +197,7 @@ body:not(.admin) .del,body:not(.admin) #fullRemove{display:none!important}
   <div id="admTools" hidden>
     <p>Admin view is on. Every game shows a bin, so you can remove it.</p>
     <div class="tools">
-      <button id="bNew" class="tool"><b>Start a new workshop</b><small>This Workshop shows only games sent from now on. All Day keeps each workshop in its own section.</small></button>
+      <button id="bNew" class="tool"><b>Start a new session</b><small>Games sent from now on go into this session. Sort by Sessions shows each session in its own section, on every screen.</small></button>
       <button id="bRev" class="tool"><b>Checks</b><small>Games waiting for a facilitator check before they show in the Village, and whether every new game is checked first.</small></button>
       <button id="bRename" class="tool"><b>Rename games</b><small>Change a game's name or its team's name. Its hearts stay with it.</small></button>
       <button id="bThumbs" class="tool"><b>Make previews</b><small>Makes a picture for every game so the Village loads fast. Run it after new games arrive. It takes a while; you can close this and keep going.</small></button>
@@ -208,11 +213,11 @@ body:not(.admin) .del,body:not(.admin) #fullRemove{display:none!important}
   <div class="row"><button id="renClose" class="go">Done</button></div>
 </div></div>
 <div id="mWs" role="dialog" aria-modal="true" aria-labelledby="mWsT"><div class="box">
-  <h2 id="mWsT">Start a new workshop</h2>
-  <p>This Workshop will show only the games sent from now on. All Day keeps every workshop in its own section.</p>
-  <label for="wsLabel">Workshop name</label>
+  <h2 id="mWsT">Start a new session</h2>
+  <p>Games sent from now on go into this session. It shows on every Village screen.</p>
+  <label for="wsLabel">Session name</label>
   <input id="wsLabel" type="text" maxlength="40" autocomplete="off" placeholder="For example: Tuesday morning, Group B">
-  <div class="err" id="wsErr" role="alert"></div>
+  <div class="err" id="wsErr" role="alert" aria-live="polite"></div>
   <div class="row"><button id="wsNo">Cancel</button><button id="wsGo" class="go">Start</button></div>
 </div></div>
 <div id="mRev" role="dialog" aria-modal="true" aria-labelledby="mRevT"><div class="box">
@@ -223,9 +228,9 @@ body:not(.admin) .del,body:not(.admin) #fullRemove{display:none!important}
   <div id="revList"></div><div id="revEmpty">Nothing waiting. Games whose words are on the check list show up here.</div>
   <div class="foot"><button class="close" id="revClose">Close</button></div>
 </div></div>
-<script src="config.js?v=20261212e"></script>
-<script src="i18n.js?v=20261212e"></script>
-<script src="play.js?v=20261212e"></script>
-<script src="village.js?v=20261212e"></script><script src="views.js?v=20261212e"></script><script src="tips.js?v=20261212e"></script>
+<script src="config.js?v=20261212f"></script>
+<script src="i18n.js?v=20261212f"></script>
+<script src="play.js?v=20261212f"></script>
+<script src="village.js?v=20261212f"></script><script src="views.js?v=20261212f"></script><script src="tips.js?v=20261212f"></script>
 </body>
 </html>
