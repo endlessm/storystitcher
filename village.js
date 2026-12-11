@@ -112,10 +112,12 @@
     $("count").textContent = n(list.length);
     let nodes = list.map((g) => g.card);
     if (filter === "session") { /* General first, then each session, newest first */
-      nodes = []; const ss = sessions, ends = ss.map((w, i) => (ss[i + 1] ? ss[i + 1].start : Infinity));
-      const general = ss.length ? list.filter((g) => g.created < ss[0].start) : list;
+      /* a session runs until the next one starts, or until its own end (a session filed afterwards for an earlier event) */
+      nodes = []; const ss = sessions, ends = ss.map((w, i) => Math.min(ss[i + 1] ? ss[i + 1].start : Infinity, w.end || Infinity));
+      const inS = (g) => ss.findIndex((w, i) => g.created >= w.start && g.created < ends[i]);
+      const general = list.filter((g) => inS(g) < 0);
       if (general.length || !ss.length) nodes.push(head(null, general.length), ...general.map((g) => g.card));
-      for (let i = ss.length - 1; i >= 0; i--) { const mine = list.filter((g) => g.created >= ss[i].start && g.created < ends[i]); nodes.push(head(ss[i], mine.length), ...mine.map((g) => g.card)); }
+      for (let i = ss.length - 1; i >= 0; i--) { const mine = list.filter((g) => inS(g) === i); nodes.push(head(ss[i], mine.length), ...mine.map((g) => g.card)); }
     }
     const want = new Set(nodes);
     for (const el of [...grid.querySelectorAll(".card, .wsHead")]) if (!want.has(el)) { el.remove(); }
