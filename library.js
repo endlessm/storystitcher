@@ -172,11 +172,26 @@
   const hidden = (it) => (it.src === "drive" && /knitwitch/i.test(it.name) && /appear/i.test(it.name)) || (it.folder && it.folder[0] === "Logos" && it.folder[1] === "Animated logo") || (it.folder && it.folder[0] === "Tiles") || (/capycorn/i.test(it.name) && /light brown|brown[ _]light/i.test(it.name)) || (it.src === "drive" && /^Temple_/.test(it.name)) || /fannypack/i.test(it.name) || (it.src === "game" && /^threadbare[ _]logo[ _]animation$/i.test(it.name)) || (it.folder && it.folder[1] === "Hushrooms" && /hiding/i.test(it.name)) || (it.folder && it.folder[0] === "Structures" && it.folder[1] === "The Eternal Loom" && it.src === "game") || (it.src === "game" && it.ref && /eternal.?loom/i.test(it.name) && /blue|green|purple|red|yellow/i.test(it.name)) || (it.ref && it.ref.area === "LoreQuests" && it.ref.quest === "The Void" && /^void$/i.test(it.name)) || (it.src === "drive" && it.name === "House_Patch_Blue_Alt_Stage2") || (it.ref && it.ref.quest === "The Musician's Quest" && /^musician$/i.test(it.name)) || /^townie (body|hair|hat|head|legs)/i.test(it.name) || /^tail sprite$/i.test(it.name) || /ball shading/i.test(it.name) || (it.src === "drive" && it.name === "Tree_Wool_Green_1") || (it.src === "game" && it.key === "tree_void_0");
 
   const displayOf = (it) => it.libName ? it.libName : it.src === "drive" ? it.name : it.src === "pws" ? pwsName(it) : (it.src === "import" || it.src === "made") ? it.name : underscore(tidy(it));
+  // Enemies come as one picture for each move of each colour (InkDrinker_Blue_Idle, _Walk, _Attack…). The library shows
+  // only the Idle one for each colour; the other moves are picked in the Inspector (poses).
+  const POSE_RE = /_(Idle|Walk|Flying|Attack_Anticipation|Attack|Defeated)$/, POSE_ORDER = ["Idle", "Walk", "Flying", "Attack_Anticipation", "Attack", "Defeated"];
+  let poseIndex = null, poseItems = null;
+  const poseOf = (it) => { if (!it || !it.act || !it.name) return null; const m = String(it.name).match(POSE_RE); return m ? { base: it.name.slice(0, -m[0].length), pose: m[1] } : null; };
+  function indexPoses(A) {
+    if (poseIndex && poseItems === A.items) return; poseIndex = new Map(); poseItems = A.items;
+    for (const it of A.items.values()) { const p = poseOf(it); if (!p) continue; const k = (it.src === "brand" ? "b:" : "g:") + p.base; if (!poseIndex.has(k)) poseIndex.set(k, {}); poseIndex.get(k)[p.pose] = it; }
+  }
+  // Every move of this picture's character, in order: [{ pose, it }]. One entry (or none) when it has no other moves.
+  function poses(A, it) {
+    const p = poseOf(it); if (!p) return []; indexPoses(A); const g = poseIndex.get((it.src === "brand" ? "b:" : "g:") + p.base) || {};
+    return POSE_ORDER.filter((k) => g[k]).map((k) => ({ pose: k, it: g[k] }));
+  }
+  const poseHidden = (A, it) => { const p = poseOf(it); if (!p || p.pose === "Idle") return false; const f = it.folder || []; if (f[0] !== "Enemies") return false; return poses(A, it).some((x) => x.pose === "Idle"); };
   function build(A) {
-    const tree = {};
+    const tree = {}; poseIndex = null;
     for (const it of A.items.values()) {
       it.folder = place(it);
-      if (hidden(it) || it.libraryHidden) { it.hiddenInLibrary = true; continue; } /* generated Threadlings and houses show under Generated */
+      if (hidden(it) || it.libraryHidden || poseHidden(A, it)) { it.hiddenInLibrary = true; continue; } /* generated Threadlings and houses show under Generated */
       it.display = displayOf(it);
       const [f, s] = it.folder; ((tree[f] = tree[f] || {})[s] = tree[f][s] || []).push(it);
     }
@@ -227,7 +242,7 @@
       f[k] = f[k].filter((it) => !it.hiddenInLibrary);
     }
     A.dedupeLive = pre ? null : { key, pairs };
-    for (const f of Object.values(tree)) for (const list of Object.values(f)) for (const it of list) it.display = it.libName || it.driveName || displayOf(it);
+    for (const f of Object.values(tree)) for (const list of Object.values(f)) for (const it of list) { it.display = it.libName || it.driveName || displayOf(it); const p = poseOf(it); if (p && p.pose === "Idle" && it.folder[0] === "Enemies" && poses(A, it).length > 1) it.display = p.base; }
     // number repeated names inside a folder so every tile reads differently
     const coll = (a, b) => a.localeCompare(b, "en", { numeric: true, sensitivity: "base" });
     for (const f of Object.values(tree)) for (const list of Object.values(f)) {
@@ -241,5 +256,5 @@
   }
   // The colour named in an asset's name (Blue, Green, Brown_Dark...), for grouping colour sets together.
   const colourOf = (name) => { const t = String(name).split("_"); const i = t.findIndex((x) => UCOL.has(x)); return i < 0 ? "" : t[i] + (UMODS.has(t[i + 1]) ? " " + t[i + 1].toLowerCase() : ""); };
-  global.TBLibrary = { build, ORDER, nameOf: (it) => it.driveName || displayOf(it), colourOf };
+  global.TBLibrary = { build, poses, ORDER, nameOf: (it) => it.driveName || displayOf(it), colourOf };
 })(window);

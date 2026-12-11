@@ -673,6 +673,7 @@ function renderInspector() {
   const a = A.get(l.asset), role = roleOf(l), R0 = ROLE[role];
   let html = `<div class="ihead"><canvas id="iThumb" width="56" height="56"></canvas><div><b>${esc(pretty(a || {}))}</b><span class="pill" style="background:${R0.col};color:${inkOn(R0.col)}">${esc(R0.name)}</span></div></div>
     <div class="q"><label>What is it in your game?</label><div class="rolepick" id="iRole">${ROLE_ORDER.map((k) => `<button data-v="${k}" class="${k === role ? "on" : ""}" style="--c:${ROLE[k].col};--ct:${inkOn(ROLE[k].col)}">${ROLE[k].name}</button>`).join("")}</div><span class="hint">${esc(R0.hint)}</span></div>`;
+  html += poseHTML(a, l);
   if (role === "player") html += `<div class="q"><label>How fast?</label>${seg("iSpeed", [["slow", "Slow"], ["normal", "Normal"], ["fast", "Fast"]], l.speed || "normal")}</div>` + abilitiesHTML();
   if (role === "powerup") html += powerupHTML(l);
   if (role === "friend") html += friendHTML(l);
@@ -726,6 +727,7 @@ function renderInspector() {
   if ($("iClearRoute")) $("iClearRoute").onclick = () => { snap(); l.path = []; refresh(); syncRoute(); };
   if ($("iRange")) { $("iRange").onpointerdown = () => snap(); $("iRange").oninput = (e) => { l.range = +e.target.value; e.target.previousElementSibling.querySelector(".hint").textContent = l.range + " tiles"; redraw(); markDirty(); }; }
   if ($("iReach")) { $("iReach").onpointerdown = () => snap(); $("iReach").oninput = (e) => { l.reach = +e.target.value; e.target.previousElementSibling.querySelector(".hint").textContent = l.reach + (l.reach === 1 ? " tile wide" : " tiles wide"); redraw(); markDirty(); }; }
+  bindSeg("iPose", (v) => { const p = window.TBLibrary.poses(A, a).find((x) => x.pose === v); if (!p || p.it.id === l.asset) return; snap(); l.asset = p.it.id; refresh(); });
   bindSeg("iMove", (v) => { movePrev.st = v; movePrev.t0 = performance.now(); bindMoveSeg(); });
   if ($("iThrows")) $("iThrows").onchange = (e) => { snap(); l.throws = e.target.checked; refresh(); };
   bindSeg("iEvery", (v) => { snap(); l.throwEvery = +v; refresh(); });
@@ -906,6 +908,13 @@ function bindGoal(l, friend) {
 // which goals bring a piece in, or take it away
 const goalsFor = (o, k) => P.layers.filter((g) => (roleOf(g) === "goal" || roleOf(g) === "friend") && (g[k] || []).includes(o.id));
 
+// ---------- poses: which of an enemy's moves stands in your world (the library shows only the Idle one) ----------
+const POSE_NAMES = { Idle: "Idle", Walk: "Walk", Flying: "Flying", Attack_Anticipation: "Winding up", Attack: "Attack", Defeated: "Defeated" };
+function poseHTML(a, l) {
+  const ps = a && window.TBLibrary.poses ? window.TBLibrary.poses(A, a) : []; if (ps.length < 2) return "";
+  const cur = (ps.find((x) => x.it.id === l.asset) || ps[0]).pose;
+  return `<div class="q"><label>How it stands in your world</label>${seg("iPose", ps.map((x) => [x.pose, POSE_NAMES[x.pose] || x.pose]), cur)}<span class="hint">The picture you see while you build. In the game it still moves with all its moves.</span></div>`;
+}
 // ---------- how a character moves: the game's own idle, walk, run, attack and defeat ----------
 const MOVE_NAMES = { idle: "Idle", walk: "Walk", run: "Run", attack: "Attack", defeat: "Defeat" };
 let movePrev = { st: "idle", t0: 0, raf: 0 };
