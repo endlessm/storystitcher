@@ -672,7 +672,7 @@ function renderInspector() {
   }
   const a = A.get(l.asset), role = roleOf(l), R0 = ROLE[role];
   let html = `<div class="ihead"><canvas id="iThumb" width="56" height="56"></canvas><div><b>${esc(pretty(a || {}))}</b><span class="pill" style="background:${R0.col};color:${inkOn(R0.col)}">${esc(R0.name)}</span></div></div>
-    <div class="q"><label>What is it in your game?</label><div class="rolepick" id="iRole">${ROLE_ORDER.map((k) => `<button data-v="${k}" class="${k === role ? "on" : ""}" style="--c:${ROLE[k].col};--ct:${inkOn(ROLE[k].col)}">${ROLE[k].name}</button>`).join("")}</div><span class="hint">${esc(R0.hint)}</span></div>`;
+    ${movesDisplay(a, l, role)}<div class="q"><label>What is it in your game?</label><div class="rolepick" id="iRole">${ROLE_ORDER.map((k) => `<button data-v="${k}" class="${k === role ? "on" : ""}" style="--c:${ROLE[k].col};--ct:${inkOn(ROLE[k].col)}">${ROLE[k].name}</button>`).join("")}</div><span class="hint">${esc(R0.hint)}</span></div>`;
   if (role === "player") html += `<div class="q"><label>How fast?</label>${seg("iSpeed", [["slow", "Slow"], ["normal", "Normal"], ["fast", "Fast"]], l.speed || "normal")}</div>` + abilitiesHTML();
   if (role === "powerup") html += powerupHTML(l);
   if (role === "friend") html += friendHTML(l);
@@ -726,7 +726,6 @@ function renderInspector() {
   if ($("iClearRoute")) $("iClearRoute").onclick = () => { snap(); l.path = []; refresh(); syncRoute(); };
   if ($("iRange")) { $("iRange").onpointerdown = () => snap(); $("iRange").oninput = (e) => { l.range = +e.target.value; e.target.previousElementSibling.querySelector(".hint").textContent = l.range + " tiles"; redraw(); markDirty(); }; }
   if ($("iReach")) { $("iReach").onpointerdown = () => snap(); $("iReach").oninput = (e) => { l.reach = +e.target.value; e.target.previousElementSibling.querySelector(".hint").textContent = l.reach + (l.reach === 1 ? " tile wide" : " tiles wide"); redraw(); markDirty(); }; }
-  bindSeg("iMove", (v) => { movePrev.st = v; movePrev.t0 = performance.now(); bindMoveSeg(); });
   if ($("iThrows")) $("iThrows").onchange = (e) => { snap(); l.throws = e.target.checked; refresh(); };
   bindSeg("iEvery", (v) => { snap(); l.throwEvery = +v; refresh(); });
   bindSeg("iInkCol", (v) => { snap(); l.inkColour = v; refresh(); });
@@ -909,13 +908,20 @@ const goalsFor = (o, k) => P.layers.filter((g) => (roleOf(g) === "goal" || roleO
 // ---------- how a character moves: the game's own idle, walk, run, attack and defeat ----------
 const MOVE_NAMES = { idle: "Idle", walk: "Walk", run: "Run", attack: "Attack", defeat: "Defeat" };
 let movePrev = { st: "idle", t0: 0, raf: 0 };
+// The moves this character really makes in this role, as the game plays them.
+function movesOf(a, role) {
+  const st = A.actsOf(a), kind = A.kindOf(a);
+  const keep = role === "friend" ? ["idle", "walk"] : role === "enemy" && kind === "ink" ? ["idle", "walk", "attack", "defeat"] : role === "enemy" && kind === "vore" ? ["idle", "walk", "run", "attack"] : ["idle", "walk", "run", "attack", "defeat"];
+  return keep.filter((k) => st.includes(k));
+}
+// A little window at the top of the Inspector that plays the character's moves one after another. Just to look at.
+function movesDisplay(a, l, role) {
+  if (!(role === "player" || role === "enemy" || role === "friend") || !a || !a.act) return "";
+  if (movesOf(a, role).length < 1) return "";
+  return `<canvas id="iMoves" class="moves" width="280" height="130" title="${esc(tr("The moves from the Threadbare game"))}"></canvas>`;
+}
 function movesHTML(a, l, role) {
-  const states = A.actsOf(a), kind = A.kindOf(a);
-  if (!states.length) return `<div class="q"><label>How it moves</label><span class="hint">In Threadbare this character only has an idle animation, so in your game it bobs along when it moves.${role === "player" ? " It can still repel: press <b>Space</b> and it blows the game's air stream." : ""}</span></div>`;
-  if (!states.includes(movePrev.st)) movePrev.st = "idle";
-  const keysHint = role === "player" ? (states.includes("attack") ? "In your game: arrows walk, hold <b>Shift</b> to run, <b>Space</b> repels. If an enemy catches you, you see the Defeat." : "In your game: arrows walk, hold <b>Shift</b> to run, and <b>Space</b> repels with the game's air stream.")
-    : role === "enemy" ? (kind === "vore" ? "It walks on patrol, is alerted, then runs when it chases, and attacks when it catches the player." : "It walks on patrol, runs when it chases, and attacks when it catches the player.") : "It walks when it wanders.";
-  let html = `<div class="q"><label>How it moves</label><canvas id="iMoves" class="moves" width="280" height="150"></canvas>${seg("iMove", states.map((k) => [k, MOVE_NAMES[k]]), movePrev.st)}<span class="hint">The moves from the Threadbare game. ${keysHint}</span></div>`;
+  const kind = A.kindOf(a), states = A.actsOf(a); let html = "";
   if (role === "enemy" && kind === "ink" && A.ink) {
     html += `<div class="q"><label><input type="checkbox" id="iThrows" ${l.throws ? "checked" : ""}> Throws ink at the player</label><span class="hint">Like in Threadbare: it stops, winds up and throws a blob of ink. Players press <b>Space</b> to send the ink back, and ink sent back knocks the InkDrinker out.</span></div>`;
     if (l.throws) html += `<div class="q"><label>How often?</label>${seg("iEvery", [["3", "Every 3 s"], ["5", "Every 5 s"], ["8", "Every 8 s"]], String(l.throwEvery || 5))}</div>
@@ -928,20 +934,25 @@ function movesHTML(a, l, role) {
   else if (role === "enemy" && kind === "vore") html += `<p class="hint" style="margin:-4px 0 0">Storyvores can't be beaten, just like in Threadbare. Sneak past!</p>`;
   return html;
 }
-function bindMoveSeg() { const b = $("iMove"); if (b) for (const x of b.children) x.classList.toggle("on", x.dataset.v === movePrev.st); }
 function startMoves(a, l, role) {
   cancelAnimationFrame(movePrev.raf); movePrev.fit = null; const cv = $("iMoves"); if (!cv) return; movePrev.t0 = performance.now();
   const x = cv.getContext("2d"); x.imageSmoothingEnabled = false;
+  const seq = movesOf(a, role).map((k) => { const f = A.actFrames(a, k), tot = f ? f.d.reduce((p, q) => p + q, 0) : 1; return { k, f, tot, len: f && f.loop ? Math.max(1.8, tot * 2) : tot + 0.9 }; }).filter((m) => m.f);
+  const cycle = seq.reduce((p, m) => p + m.len, 0); if (!cycle) return;
+  const throwsInk = role === "enemy" && A.kindOf(a) === "ink" && l.throws && A.ink;
+  const fit = seq.reduce((m, s2) => ({ up: Math.max(m.up, s2.f.oy), down: Math.max(m.down, s2.f.h - s2.f.oy) }), { up: 0, down: 0 });
   (function frame(now) {
     if (!cv.isConnected) return; movePrev.raf = requestAnimationFrame(frame);
-    const f = A.actFrames(a, movePrev.st); x.clearRect(0, 0, cv.width, cv.height); if (!f) return;
-    const tot = f.d.reduce((p, q) => p + q, 0), span = f.loop ? tot : tot + 0.9; let u = (((now - movePrev.t0) / 1000) % span), i = 0;
-    if (!f.loop && u >= tot) i = f.f.length - 1; else { u = u % tot; while (i < f.d.length - 1 && u >= f.d[i]) { u -= f.d[i]; i++; } }
-    const fit = movePrev.fit || (movePrev.fit = A.actsOf(a).reduce((m, k) => { const g = A.actFrames(a, k); return { up: Math.max(m.up, g.oy), down: Math.max(m.down, g.h - g.oy) }; }, { up: 0, down: 0 }));
-    const sc = Math.min(1.3, (cv.height - 8) / (fit.up + fit.down)), ox = cv.width / 2, oy = 4 + fit.up * sc, flip = !!l.flip;
-    x.save();
-    x.translate(ox, oy); x.scale(flip ? -sc : sc, sc); const [fx, fy] = f.f[i]; x.drawImage(f.img, fx, fy, f.w, f.h, -f.ox, -f.oy, f.w, f.h); x.restore();
-    if (movePrev.fire && movePrev.fire.l === l && now >= movePrev.fire.at) previewInk(x, a, l, (now - movePrev.fire.at) / 1000, ox, oy, sc, flip, cv.width);
+    let t = ((now - movePrev.t0) / 1000) % cycle, m = seq[0];
+    for (const s2 of seq) { if (t < s2.len) { m = s2; break; } t -= s2.len; }
+    const f = m.f; let u = t, i = 0;
+    if (!f.loop && u >= m.tot) i = f.f.length - 1; else { u = u % m.tot; while (i < f.d.length - 1 && u >= f.d[i]) { u -= f.d[i]; i++; } }
+    x.clearRect(0, 0, cv.width, cv.height);
+    const sc = Math.min(1.3, (cv.height - 12) / (fit.up + fit.down)), ox = cv.width / 2, oy = 6 + fit.up * sc, flip = !!l.flip;
+    x.save(); x.translate(ox, oy); x.scale(flip ? -sc : sc, sc); const [fx, fy] = f.f[i]; x.drawImage(f.img, fx, fy, f.w, f.h, -f.ox, -f.oy, f.w, f.h); x.restore();
+    if (throwsInk && m.k === "attack" && t > m.tot * 0.6) previewInk(x, a, l, t - m.tot * 0.6, ox, oy, sc, flip, cv.width);
+    const name = tr(MOVE_NAMES[m.k] || m.k); x.font = "800 12px Inter, system-ui, sans-serif"; const w = x.measureText(name).width + 14;
+    x.fillStyle = "rgba(22,28,46,.6)"; x.beginPath(); x.roundRect ? x.roundRect(8, 8, w, 20, 10) : x.rect(8, 8, w, 20); x.fill(); x.fillStyle = "#fff"; x.fillText(name, 15, 22);
   })(movePrev.t0);
 }
 
@@ -962,7 +973,6 @@ function previewInk(x, a, l, t, ox, oy, sc, flip, W) {
     x.drawImage(inkTinted(A.ink.part, 0, Math.min(4, Math.floor(age * 5)) * 32, 32, 32, tint), px - 16 * sc, my + 49 * age * age * sc - 16 * sc, 32 * sc, 32 * sc); }
   if (t < tEdge) { x.translate(bx, my); x.scale(dir * sc, sc); x.drawImage(inkTinted(A.ink.blob, 0, (Math.floor(t * 10) % 6) * 64, 64, 64, tint), -35, -32); }
   else if (t - tEdge < 0.8) x.drawImage(inkTinted(A.ink.splat, Math.floor((t - tEdge) * 10) * 32, 0, 32, 32, tint), edge - 16 * sc, my - 16 * sc, 32 * sc, 32 * sc);
-  else movePrev.fire = null;
   x.restore();
 }
 
