@@ -29,7 +29,8 @@ h1 em{font-style:normal;color:inherit}
 .ctl{display:flex;gap:6px;flex-wrap:wrap}
 .ctl button{border:2px solid #e6e6e6;background:#fff;color:var(--ink);border-radius:12px;padding:8px 14px;font:600 15px Fredoka;min-height:44px}
 .ctl button.on{background:#485884;color:#fff;border-color:#485884}
-.ctl #bRev.warn{background:#fdf6c8;border-color:#e5d550;color:var(--ink)}
+#mAdmin #bRev.warn{background:#fdf6c8;border-color:#e5d550}
+.ctl #bAdmin .badge{display:inline-block;margin-left:6px;background:#e5d550;color:var(--ink);border-radius:9px;padding:1px 7px;font:700 13px Fredoka}
 .banner{margin:0 max(3vw,16px) 8px;background:#fdfbe6;border:2px solid #f0e6a8;color:#6b5a2e;border-radius:12px;padding:8px 14px;font-weight:700;display:none}
 .banner.on{display:block}
 main{padding:6px max(3vw,16px) 40px}
@@ -146,7 +147,7 @@ body:not(.admin) .del,body:not(.admin) #fullRemove{display:none!important}
   <div><h1>Everyone Belongs Here</h1><div class="sub" id="sub">The StoryStitcher Village</div></div>
   <span class="sp"></span>
   <span class="count" id="count">0 games</span>
-  <div class="ctl"><span class="langsw" data-lang-toggle></span><button id="fSession" class="on">This Workshop</button><button id="fAll">All Day</button><button id="bRev" title="Games waiting for a facilitator check">Checks</button><button id="bFs">Full Screen</button><button id="bAdmin" title="Admin tools for facilitators (PIN)">Admin</button></div>
+  <div class="ctl"><span class="langsw" data-lang-toggle></span><button id="fSession" class="on">This Workshop</button><button id="fAll">All Day</button><button id="bFs">Full Screen</button><button id="bAdmin" title="Admin tools for facilitators (PIN)">Admin</button></div>
 </header>
 <div class="banner" id="banner"></div>
 <main><div id="grid"><div class="empty" id="empty">Waiting for the first game…<small>Teams press “Send to Gallery” and their game appears here.</small></div></div></main>
@@ -172,6 +173,7 @@ body:not(.admin) .del,body:not(.admin) #fullRemove{display:none!important}
     <p>Admin view is on. Every game shows a bin, so you can remove it.</p>
     <div class="tools">
       <button id="bNew" class="tool"><b>Start a new workshop</b><small>This Workshop shows only games sent from now on. All Day keeps each workshop in its own section.</small></button>
+      <button id="bRev" class="tool"><b>Checks</b><small>Games waiting for a facilitator check before they show in the Village, and whether every new game is checked first.</small></button>
       <button id="bThumbs" class="tool"><b>Make previews</b><small>Makes a picture for every game so the Village loads fast. Run it after new games arrive. It takes a while; you can close this and keep going.</small></button>
     </div>
     <div class="row"><button id="admOff">Leave admin view</button><button id="admClose" class="go">Done</button></div>
@@ -193,9 +195,9 @@ body:not(.admin) .del,body:not(.admin) #fullRemove{display:none!important}
   <div id="revList"></div><div id="revEmpty">Nothing waiting. Games whose words are on the check list show up here.</div>
   <div class="foot"><button class="close" id="revClose">Close</button></div>
 </div></div>
-<script src="config.js?v=20261212c"></script>
-<script src="i18n.js?v=20261212c"></script>
-<script src="play.js?v=20261212c"></script>
-<script src="village.js?v=20261212c"></script><script src="views.js?v=20261212c"></script><script src="tips.js?v=20261212c"></script>
+<script src="config.js?v=20261212d"></script>
+<script src="i18n.js?v=20261212d"></script>
+<script src="play.js?v=20261212d"></script>
+<script src="village.js?v=20261212d"></script><script src="views.js?v=20261212d"></script><script src="tips.js?v=20261212d"></script>
 </body>
 </html>

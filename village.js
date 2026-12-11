@@ -5,6 +5,10 @@
   const $ = (id) => document.getElementById(id);
   const C = window.TB_CONFIG || {}, POLL = 8000, LIVE = !!C.endpoint;
   let thumbsReady = false, thumbsSupported = false;
+  const adminNote = { held: 0, cap: "" }; /* shown on the Admin button: games to check, and how far previews have got */
+  function adminLabel() { const ab = document.getElementById("bAdmin"); if (!ab) return; const tr2 = (s) => (window.TBi18n ? window.TBi18n.t(s) : s);
+    ab.textContent = tr2("Admin") + (adminNote.cap ? " · " + adminNote.cap : "");
+    if (adminNote.held) { const n = document.createElement("span"); n.className = "badge"; n.textContent = adminNote.held; n.title = tr2("Games waiting for a check"); ab.appendChild(n); } }
   const games = new Map(); /* key (team + title) -> { id, team, title, created, votes, pkg, card, engine } */
   const seenIds = new Set();
   let since = 0, filter = "session", full = null, fullG = null, holdAll = false;
@@ -131,7 +135,8 @@
     for (const el of [...box.querySelectorAll(".card")]) if (!held.includes(el._g)) el.remove();
     held.forEach((g, i) => { if (box.children[i] !== g.card) box.insertBefore(g.card, box.children[i] || null); });
     $("revEmpty").style.display = held.length ? "none" : "";
-    const b = $("bRev"); b.textContent = held.length ? held.length + " to check" : holdAll ? "Checking every game" : "Checks"; b.classList.toggle("warn", held.length > 0);
+    const b = $("bRev"), lb = b.querySelector("b") || b; lb.textContent = held.length ? tr("{n} to check", { n: held.length }) : holdAll ? tr("Checking every game") : tr("Checks"); b.classList.toggle("warn", held.length > 0);
+    adminNote.held = held.length; adminLabel();
     $("revAll").checked = holdAll;
   }
   async function addGame(meta, html, fresh) {
@@ -286,7 +291,7 @@
     }
     if (btn) { const bt = $("bThumbs"); if (bt) bt.disabled = false; btn.textContent = "Previews made (" + made + ")" + (blank ? " · " + blank + " blank skipped" : ""); setTimeout(() => { btn.textContent = tr("Make previews"); }, 8000); }
   }
-  $("bRev").onclick = openReview; $("revClose").onclick = () => $("mRev").classList.remove("on"); $("revUnlock").onclick = unlock;
+  $("bRev").onclick = () => { $("mAdmin").classList.remove("on"); openReview(); }; $("revClose").onclick = () => $("mRev").classList.remove("on"); $("revUnlock").onclick = unlock;
   $("revPin").addEventListener("keydown", (e) => { if (e.key === "Enter") unlock(); });
   $("mRev").addEventListener("click", (e) => { if (e.target === $("mRev")) $("mRev").classList.remove("on"); });
   // ---------- live: the event's Drive folder ----------
@@ -351,7 +356,7 @@
   $("mAdmin").addEventListener("click", (e) => { if (e.target === $("mAdmin")) closeAdmin(); });
   setAdmin(admin);
   // While previews are being made, the Admin button shows how far it has got.
-  { const tb = $("bThumbs"), ab = $("bAdmin"); new MutationObserver(() => { const t = (tb.querySelector("b") || tb).textContent; ab.textContent = /^Capturing|^Previews made|blank/.test(t) ? tr("Admin") + " · " + t : tr("Admin"); }).observe(tb, { childList: true, characterData: true, subtree: true }); }
+  { const tb = $("bThumbs"); new MutationObserver(() => { const t = (tb.querySelector("b") || tb).textContent; adminNote.cap = /^Capturing|^Previews made|blank/.test(t) ? t : ""; adminLabel(); }).observe(tb, { childList: true, characterData: true, subtree: true }); }
   // ---------- controls ----------
   const setFilter = (f) => { filter = f; $("fSession").classList.toggle("on", f === "session"); $("fAll").classList.toggle("on", f === "all"); render(); };
   $("fSession").onclick = () => setFilter("session"); $("fAll").onclick = () => setFilter("all");
