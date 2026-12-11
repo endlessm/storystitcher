@@ -37,6 +37,7 @@ main{padding:6px max(3vw,16px) 40px}
 .card{background:var(--cream);color:var(--ink);border-radius:18px;overflow:hidden;border:1px solid #e6e6e6;box-shadow:0 6px 18px rgba(22,28,46,.08);position:relative;display:flex;flex-direction:column;border:0;padding:0;text-align:left;transition:transform .2s}
 .card:hover{transform:translateY(-3px)}
 .card canvas{display:block;width:100%;aspect-ratio:1536/896;background:#161c2e;image-rendering:pixelated}
+.card .thumb{display:block;width:100%;aspect-ratio:1536/896;object-fit:cover;background:#161c2e;image-rendering:auto}
 .card .meta{display:flex;align-items:center;gap:10px;padding:10px 12px 12px}
 .card .t{flex:1;min-width:0}
 .card .meta{border-top:4px solid #4697ac}.card:nth-child(5n+2) .meta{border-top-color:#43b566}.card:nth-child(5n+3) .meta{border-top-color:#846ec1}.card:nth-child(5n+4) .meta{border-top-color:#e76161}.card:nth-child(5n+5) .meta{border-top-color:#e5d550}
@@ -124,7 +125,7 @@ main{padding:6px max(3vw,16px) 40px}
   <div><h1>Everyone Belongs Here</h1><div class="sub" id="sub">The StoryStitcher Village</div></div>
   <span class="sp"></span>
   <span class="count" id="count">0 games</span>
-  <div class="ctl"><span class="langsw" data-lang-toggle></span><button id="fSession" class="on">This Workshop</button><button id="fAll">All Day</button><button id="bNew" title="Start a new workshop from now, with its own section in All Day">New Workshop</button><button id="bRev" title="Games waiting for a facilitator check">Checks</button><button id="bFs">Full Screen</button></div>
+  <div class="ctl"><span class="langsw" data-lang-toggle></span><button id="fSession" class="on">This Workshop</button><button id="fAll">All Day</button><button id="bNew" title="Start a new workshop from now, with its own section in All Day">New Workshop</button><button id="bRev" title="Games waiting for a facilitator check">Checks</button><button id="bThumbs" title="Generate a preview image for every game so the Village loads instantly (run once after new games)">Make previews</button><button id="bFs">Full Screen</button></div>
 </header>
 <div class="banner" id="banner"></div>
 <main><div id="grid"><div class="empty" id="empty">Waiting for the first game…<small>Teams press “Send to Gallery” and their game appears here.</small></div></div></main>
@@ -153,9 +154,9 @@ main{padding:6px max(3vw,16px) 40px}
   <div id="revList"></div><div id="revEmpty">Nothing waiting. Games whose words are on the check list show up here.</div>
   <div class="foot"><button class="close" id="revClose">Close</button></div>
 </div></div>
-<script src="config.js?v=20261211d"></script>
-<script src="i18n.js?v=20261211d"></script><script src="i18n_es.js?v=20261211d"></script>
-<script src="play.js?v=20261211d"></script>
-<script src="village.js?v=20261211d"></script><script src="views.js?v=20261211d"></script><script src="tips.js?v=20261211d"></script>
+<script src="config.js?v=20261211e"></script>
+<script src="i18n.js?v=20261211e"></script>
+<script src="play.js?v=20261211e"></script>
+<script src="village.js?v=20261211e"></script><script src="views.js?v=20261211e"></script><script src="tips.js?v=20261211e"></script>
 </body>
 </html>

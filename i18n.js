@@ -6,7 +6,7 @@
 (function (global) {
   "use strict";
   const KEY = "tb_lang";
-  let lang = "en";
+  let lang = "en"; let esLoaded = false;
   try { const s = localStorage.getItem(KEY); if (s === "es" || s === "en") lang = s; } catch (e) { }
   const qs = /[?&]lang=(es|en)\b/.exec(global.location ? location.search : ""); if (qs) lang = qs[1];
 
@@ -14,7 +14,7 @@
   const fem = (x) => x.split(" ").map((w) => (/o$/.test(w) ? w.replace(/o$/, "a") : w)).join(" "); /* "rojo" → "roja", for a casa or a torre */
   const norm = (s) => String(s).replace(/\s+/g, " ").trim();
   // add({english: spanish}); a key with {name} placeholders becomes a pattern
-  function add(dict) {
+  function add(dict) { esLoaded = true;
     for (const [en, es] of Object.entries(dict)) {
       if (/\{\w+\}/.test(en)) {
         const names = []; const src = norm(en).replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{(\w+)\}/g, (m, k) => { names.push(k); return "(.+?)"; });
@@ -90,8 +90,13 @@
     obs.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
   }
   const listeners = [];
-  function setLang(l) {
-    if (l !== "es" && l !== "en") return; lang = l; try { localStorage.setItem(KEY, l); } catch (e) { }
+  let esReq = null;
+  function loadES() { if (esLoaded) return Promise.resolve(); if (esReq) return esReq;
+    esReq = new Promise((res) => { try { const s = document.createElement("script"); s.src = "i18n_es.js"; s.onload = () => res(); s.onerror = () => res(); (document.head || document.documentElement).appendChild(s); } catch (e) { res(); } });
+    return esReq; }
+  function setLang(l) { if (l !== "es" && l !== "en") return; if (l === "es" && !esLoaded) { loadES().then(() => applyLang(l)); return; } applyLang(l); }
+  function applyLang(l) {
+    lang = l; try { localStorage.setItem(KEY, l); } catch (e) { }
     document.documentElement.lang = l === "es" ? "es" : "en-GB";
     busy = true; try { if (l === "es") walk(document.body); else unwalk(document.body); } finally { busy = false; }
     syncToggles(); for (const f of listeners) try { f(l); } catch (e) { }
@@ -105,7 +110,7 @@
     }
     syncToggles();
   }
-  function start() { document.documentElement.lang = lang === "es" ? "es" : "en-GB"; makeToggles(); if (lang === "es") { busy = true; try { walk(document.body); } finally { busy = false; } } watch(); }
+  function start() { document.documentElement.lang = lang === "es" ? "es" : "en-GB"; makeToggles(); if (lang === "es") { if (esLoaded) { busy = true; try { walk(document.body); } finally { busy = false; } } else { loadES().then(() => { busy = true; try { walk(document.body); } finally { busy = false; } }); } } watch(); }
   if (global.document) { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start(); }
   global.TBi18n = { t, add, setLang, get lang() { return lang; }, onChange: (f) => listeners.push(f), lookup, harvest, refresh: () => { if (lang === "es") { busy = true; try { walk(document.body); } finally { busy = false; } } } };
 })(window);

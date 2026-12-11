@@ -4,6 +4,7 @@
   "use strict";
   const $ = (id) => document.getElementById(id);
   const C = window.TB_CONFIG || {}, POLL = 8000, LIVE = !!C.endpoint;
+  let thumbsReady = false, thumbsSupported = false;
   const games = new Map(); /* key (team + title) -> { id, team, title, created, votes, pkg, card, engine } */
   const seenIds = new Set();
   let since = 0, filter = "session", full = null, fullG = null, holdAll = false;
@@ -30,12 +31,57 @@
     const u = C.endpoint + "?" + new URLSearchParams({ ...params, code: C.code || "" }).toString();
     const r = await fetch(u, { redirect: "follow" }); if (!r.ok) throw new Error("HTTP " + r.status); return r.json();
   }
+  let thumbsBusy = false;
+  function markThumbsReady() { if (thumbsReady) return; thumbsReady = true; for (const g of games.values()) { if (g.card && !g.thumb) { try { io.unobserve(g.card); io.observe(g.card); } catch (e) { } } } }
+  async function loadThumbs() {
+    if (!LIVE) { markThumbsReady(); return; }
+    if (thumbsBusy) return; thumbsBusy = true;
+    try {
+      const o = await api({ action: "thumbs" });   /* GET: an older backend just returns the game list (no .thumbs), never a write */
+      if (o && o.thumbs) { thumbsSupported = true; for (const g of games.values()) { const th = g.id && o.thumbs[g.id]; if (th && th !== g.thumb) { g.thumb = th; showThumb(g); } } }
+    } catch (e) { }
+    thumbsBusy = false; markThumbsReady();
+  }
+  // Browser cache: a game package never changes (a re-upload is a new id), so once fetched it lives in IndexedDB.
+  const cache = (function () {
+    let dbp = null;
+    function open() {
+      if (dbp) return dbp;
+      dbp = new Promise((res) => { try { const rq = indexedDB.open("tbv-cache", 1);
+        rq.onupgradeneeded = () => { try { rq.result.createObjectStore("pkgs"); } catch (e) { } };
+        rq.onsuccess = () => res(rq.result); rq.onerror = () => res(null); } catch (e) { res(null); } });
+      return dbp;
+    }
+    return {
+      async get(id) { try { const db = await open(); if (!db) return null; return await new Promise((res) => { const r = db.transaction("pkgs", "readonly").objectStore("pkgs").get(id); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); }); } catch (e) { return null; } },
+      put(id, val) { try { open().then((db) => { if (db) db.transaction("pkgs", "readwrite").objectStore("pkgs").put(val, id); }); } catch (e) { } }
+    };
+  })();
+  const inflight = {};
+  async function fetchPkgHtml(id) {
+    let html = await cache.get(id); if (html) return html;
+    if (inflight[id]) return inflight[id];
+    inflight[id] = (async () => { const r = await api({ action: "get", id }); if (!r || !r.ok || !r.html) return null; cache.put(id, r.html); return r.html; })();
+    try { return await inflight[id]; } finally { delete inflight[id]; }
+  }
+  let warmed = false;
+  function warmCache() {
+    if (warmed) return; warmed = true;
+    setTimeout(() => { const ids = [...games.values()].map((g) => g.id).filter(Boolean); let i = 0;
+      const worker = async () => { while (i < ids.length) { const id = ids[i++]; try { await fetchPkgHtml(id); } catch (e) { } } };
+      worker(); worker(); /* gentle: two at a time, in the background */
+    }, 2500);
+  }
   const TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>';
   // ---------- cards ----------
-  const io = new IntersectionObserver((entries) => { for (const e of entries) { const g = e.target._g; if (g && g.engine) g.engine.pause(!e.isIntersecting); } }, { rootMargin: "100px" });
+  const io = new IntersectionObserver((entries) => { for (const e of entries) { const g = e.target._g; if (!g || g.thumb || !thumbsReady) continue;
+    if (e.isIntersecting) { if (!g.engine) loadGame(g); else g.engine.pause(false); }
+    else if (g.engine) g.engine.pause(true); } }, { rootMargin: "300px" });
+  function showThumb(g) { if (!g.thumbImg || !g.thumb) return; g.thumbImg.src = g.thumb; g.thumbImg.hidden = false; if (g.canvas) g.canvas.hidden = true; if (g.engine) { g.engine.stop(); g.engine = null; } }
   function makeCard(g, fresh) {
     const d = document.createElement("div"); d.className = "card" + (fresh ? " arrive" : ""); d._g = g;
     const cv = document.createElement("canvas"); d.appendChild(cv);
+    const im = document.createElement("img"); im.className = "thumb"; im.alt = ""; im.hidden = true; d.appendChild(im);
     const pb = document.createElement("button"); pb.className = "play"; pb.setAttribute("aria-label", "Play " + (g.title || "this game")); pb.innerHTML = "<span>▶ Play</span>"; pb.onclick = () => openFull(g); d.appendChild(pb);
     const meta = document.createElement("div"); meta.className = "meta";
     const t = document.createElement("div"); t.className = "t"; const b = document.createElement("b"); b.textContent = g.title || tr("Untitled game"); if (g.title) b.className = "no-i18n"; /* teams' own titles and names stay as written */ const s = document.createElement("small"); s.textContent = tr("by {team}", { team: g.team || tr("a team") }); s.className = "no-i18n"; t.append(b, s);
@@ -45,7 +91,7 @@
     const rv = document.createElement("div"); rv.className = "review"; const why = document.createElement("div"); why.className = "why"; g.whyEl = why;
     const ok = document.createElement("button"); ok.className = "ok"; ok.textContent = "Show in the Village"; ok.onclick = () => approve(g, ok); rv.append(why, ok); d.appendChild(rv); syncWhy(g);
     if (fresh) { const n = document.createElement("div"); n.className = "new"; n.textContent = "New!"; d.appendChild(n); setTimeout(() => n.remove(), 60000); }
-    g.card = d; g.canvas = cv; return d;
+    g.card = d; g.canvas = cv; g.thumbImg = im; if (g.thumb) showThumb(g); return d;
   }
   function syncWhy(g) { if (g.whyEl) g.whyEl.textContent = "Held: " + ((g.why && g.why.length) ? g.why.join(", ") : "checking every game"); }
   function syncHeart(g) { if (g.heartEl) { g.heartEl.textContent = "♥ " + (g.votes || 0); g.heartEl.classList.toggle("done", voted(g.vkey)); } }
@@ -55,7 +101,7 @@
     if (LIVE) try { const r = await fetch(C.endpoint, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "vote", code: C.code || "", key: g.vkey }) }); const o = await r.json(); if (o && o.ok && o.votes != null) { g.votes = o.votes; syncHeart(g); } } catch (e) { }
   }
   function render() {
-    const grid = $("grid"), list = [...games.values()].filter((g) => g.pkg && !g.held && (filter === "all" || g.created >= since)).sort((a, b) => b.created - a.created);
+    const grid = $("grid"), list = [...games.values()].filter((g) => !g.held && (filter === "all" || g.created >= since)).sort((a, b) => b.created - a.created);
     const n = (k) => tr(k === 1 ? "{n} game" : "{n} games", { n: k }), cur = shops[shops.length - 1];
     $("count").textContent = (filter === "session" && cur && cur.label ? cur.label + " · " : "") + n(list.length);
     let nodes = list.map((g) => g.card);
@@ -81,7 +127,7 @@
     d.children[1].textContent = tr(count === 1 ? "{n} game" : "{n} games", { n: count }); return d;
   }
   function renderReview() {
-    const box = $("revList"), held = [...games.values()].filter((g) => g.pkg && g.held).sort((a, b) => a.created - b.created);
+    const box = $("revList"), held = [...games.values()].filter((g) => g.held).sort((a, b) => a.created - b.created);
     for (const el of [...box.querySelectorAll(".card")]) if (!held.includes(el._g)) el.remove();
     held.forEach((g, i) => { if (box.children[i] !== g.card) box.insertBefore(g.card, box.children[i] || null); });
     $("revEmpty").style.display = held.length ? "none" : "";
@@ -96,9 +142,33 @@
     if (old) { if (old.engine) old.engine.stop(); io.unobserve(old.card); old.card.remove(); }
     /* hearts go to the script under the same key as always: team | title */
     const g = { key, vkey: keyOf(meta.team || pkg.team, meta.title || pkg.title), id: meta.id, team: meta.team || pkg.team, title: meta.title || pkg.title, created: meta.created || Date.now(), votes: meta.votes || (old && old.votes) || 0, held: !!meta.held, why: meta.why, pkg };
-    try { await window.TBPlay.load(pkg); } catch (e) { return; }
     games.set(key, g); makeCard(g, fresh); render();
-    g.engine = window.TBPlay.create(g.canvas, pkg, { mode: "attract", fps: 12, lang: window.TBi18n && window.TBi18n.lang }); io.observe(g.card);
+    io.observe(g.card);
+  }
+  // Fetch a game's full package (and build its preview engine) only when needed - on scroll or on tap.
+  async function loadGame(g) {
+    if (g.thumb || g.engine || g.loading) return; g.loading = true;
+    try {
+      if (!g.pkg) { const html = await fetchPkgHtml(g.id); if (!html) throw 0; const pkg = fromHTML(html); if (!pkg) throw 0; g.pkg = pkg; }
+      await window.TBPlay.load(g.pkg);
+      if (g.card && g.card.isConnected && g.canvas && !g.engine) g.engine = window.TBPlay.create(g.canvas, g.pkg, { mode: "attract", fps: 12, lang: window.TBi18n && window.TBi18n.lang });
+    } catch (e) { }
+    g.loading = false;
+  }
+  // Build or refresh a card from the list metadata alone (no package yet).
+  function ensureCard(meta, fresh) {
+    if (hidden.has(meta.id)) return;
+    const key = keyOf(meta.team, meta.title); let g = games.get(key);
+    if (g) {
+      if ((meta.created || 0) < g.created) return;
+      g.id = meta.id; if (meta.created) g.created = meta.created;
+      if (meta.votes != null && meta.votes !== g.votes) { g.votes = Math.max(g.votes || 0, meta.votes); syncHeart(g); }
+      if (!!meta.held !== !!g.held) { g.held = !!meta.held; g.why = meta.why; syncWhy(g); }
+      if (meta.thumb && meta.thumb !== g.thumb) { g.thumb = meta.thumb; showThumb(g); }
+      return;
+    }
+    g = { key, vkey: key, id: meta.id, team: meta.team, title: meta.title, created: meta.created || Date.now(), votes: meta.votes || 0, held: !!meta.held, why: meta.why, thumb: meta.thumb || null, pkg: null };
+    games.set(key, g); makeCard(g, fresh); io.observe(g.card);
   }
   function dropGame(g) {
     if (fullG === g) closeFull();
@@ -171,10 +241,36 @@
     try { const o = await post({ action: "holdall", pin: pinMem, on }); if (o && o.ok) { holdAll = !!o.holdAll; renderReview(); } else { e.target.checked = holdAll; if (o && o.error === "wrong-pin") lockReview("That PIN isn't right."); else alertRev(scriptSays(o, "Couldn't do that. Try again.")); } }
     catch (err) { e.target.checked = holdAll; alertRev("Can't reach the Village folder right now."); }
   };
+  async function captureThumbs(btn) {
+    const all = [...games.values()].filter((g) => g.id);
+    if (!all.length) return;
+    const off = document.createElement("canvas"); off.width = 320; off.height = 187; const ox = off.getContext("2d");
+    let done = 0, made = 0;
+    for (const g of all) {
+      done++; if (btn) btn.textContent = "Capturing " + done + "/" + all.length;
+      try {
+        if (!g.pkg) { const html = await fetchPkgHtml(g.id); if (!html) continue; const p = fromHTML(html); if (!p) continue; g.pkg = p; }
+        const cap = document.createElement("canvas"); cap.width = 1536; cap.height = 896;
+        cap.style.cssText = "position:fixed;left:-10000px;top:0;width:384px;height:224px;pointer-events:none";
+        document.body.appendChild(cap);
+        await window.TBPlay.load(g.pkg);
+        const eng = window.TBPlay.create(cap, g.pkg, { mode: "attract", fps: 12, lang: window.TBi18n && window.TBi18n.lang });
+        await new Promise((r) => setTimeout(r, 900));
+        ox.fillStyle = "#161c2e"; ox.fillRect(0, 0, off.width, off.height); ox.drawImage(cap, 0, 0, off.width, off.height);
+        try { eng.stop(); } catch (e) { } try { cap.remove(); } catch (e) { }
+        const thumb = off.toDataURL("image/jpeg", 0.62);
+        const r = await fetch(C.endpoint, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "thumb", code: C.code || "", id: g.id, thumb }) });
+        const o = await r.json().catch(() => null);
+        if (o && o.ok) { made++; g.thumb = thumb; showThumb(g); }
+      } catch (e) { }
+    }
+    if (btn) { btn.disabled = false; btn.textContent = "Previews made (" + made + ")"; setTimeout(() => { btn.textContent = "Make previews"; }, 5000); }
+  }
   $("bRev").onclick = openReview; $("revClose").onclick = () => $("mRev").classList.remove("on"); $("revUnlock").onclick = unlock;
   $("revPin").addEventListener("keydown", (e) => { if (e.key === "Enter") unlock(); });
   $("mRev").addEventListener("click", (e) => { if (e.target === $("mRev")) $("mRev").classList.remove("on"); });
   // ---------- live: the event's Drive folder ----------
+  async function pool(items, n, fn) { let i = 0; const next = async () => { while (i < items.length) { const m = items[i++]; await fn(m); } }; await Promise.all(Array.from({ length: Math.min(n, items.length) }, next)); }
   let first = true, busy = false;
   async function poll() {
     if (busy) return; busy = true;
@@ -184,16 +280,11 @@
       /* a game removed on any screen (or from the Drive folder) leaves every screen */
       const live = new Set(out.games.map((m) => m.id));
       for (const g of [...games.values()]) if (g.id && !live.has(g.id)) dropGame(g);
-      const fresh = out.games.filter((m) => !seenIds.has(m.id) && !hidden.has(m.id)).sort((a, b) => a.created - b.created);
-      holdAll = !!out.holdAll; let moved = false;
-      for (const m of out.games) { const g = [...games.values()].find((x) => x.id === m.id); if (!g) continue;
-        if (m.votes != null && m.votes !== g.votes) { g.votes = Math.max(g.votes, m.votes); syncHeart(g); }
-        if (!!m.held !== !!g.held) { g.held = !!m.held; g.why = m.why; syncWhy(g); moved = true; } }
-      if (moved) render(); else renderReview();
-      for (const m of fresh) {
-        seenIds.add(m.id);
-        try { const r = await api({ action: "get", id: m.id }); if (r && r.ok) await addGame(m, r.html, !first); } catch (e) { seenIds.delete(m.id); }
-      }
+      holdAll = !!out.holdAll;
+      for (const m of out.games) { const isFresh = !first && !seenIds.has(m.id) && !hidden.has(m.id); seenIds.add(m.id); ensureCard(m, isFresh); }
+      render();
+      try { localStorage.setItem("tbv_list", JSON.stringify(out.games.map((m) => ({ id: m.id, team: m.team, title: m.title, created: m.created, votes: m.votes, held: m.held, why: m.why, thumb: m.thumb })))); } catch (e) { }
+      if (first || [...games.values()].some((g) => g.id && !g.thumb)) loadThumbs();
       first = false;
     } catch (e) { $("banner").textContent = "Can't reach the Village folder right now. Games will appear when the connection comes back."; $("banner").classList.add("on"); }
     busy = false;
@@ -204,11 +295,13 @@
     filter = "all"; $("fAll").classList.add("on"); $("fSession").classList.remove("on");
     try {
       const list = await (await fetch("samples/manifest.json")).json();
-      for (const s of list) { try { const html = await (await fetch("samples/" + s.file)).text(); await addGame({ id: s.file, team: s.team, title: s.title, created: Date.now() - (s.ago || 0) * 60000, votes: s.votes || 0 }, html, false); } catch (e) { } }
+      await pool(list, 5, async (s) => { try { const html = await (await fetch("samples/" + s.file)).text(); await addGame({ id: s.file, team: s.team, title: s.title, created: Date.now() - (s.ago || 0) * 60000, votes: s.votes || 0 }, html, false); } catch (e) { } });
     } catch (e) { }
   }
   // ---------- full screen play ----------
   async function openFull(g) {
+    if (!g.pkg) { try { const html = await fetchPkgHtml(g.id); if (html) { const p = fromHTML(html); if (p) { g.pkg = p; await window.TBPlay.load(p); } } } catch (e) { } }
+    if (!g.pkg) return;
     for (const x of games.values()) if (x.engine) x.engine.pause(true);
     $("fullTitle").textContent = g.title || tr("Untitled game"); $("fullTeam").textContent = tr("by {team}", { team: g.team || tr("a team") });
     $("full").classList.add("on"); const pkg = { ...g.pkg }; fullG = g;
@@ -230,7 +323,11 @@
   $("wsGo").onclick = startShop; $("wsNo").onclick = closeWs;
   $("wsLabel").addEventListener("keydown", (e) => { if (e.key === "Enter") startShop(); });
   $("mWs").addEventListener("click", (e) => { if (e.target === $("mWs")) closeWs(); });
+  { const tb = $("bThumbs"); if (tb) tb.onclick = () => { if (!LIVE) return; if (!thumbsSupported) { const old = tb.textContent; tb.textContent = "Deploy the backend update first"; setTimeout(() => { tb.textContent = old; }, 4000); return; } tb.disabled = true; captureThumbs(tb); }; }
   $("bFs").onclick = () => { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); } catch (e) { } };
   renderReview();
-  if (LIVE) { poll(); setInterval(poll, POLL); } else samples();
+  if (LIVE) {
+    try { const cl = JSON.parse(localStorage.getItem("tbv_list") || "null"); if (cl && cl.length) { for (const m of cl) ensureCard(m, false); render(); } } catch (e) { }
+    poll(); setInterval(poll, POLL);
+  } else samples();
 }
