@@ -241,30 +241,48 @@
     try { const o = await post({ action: "holdall", pin: pinMem, on }); if (o && o.ok) { holdAll = !!o.holdAll; renderReview(); } else { e.target.checked = holdAll; if (o && o.error === "wrong-pin") lockReview("That PIN isn't right."); else alertRev(scriptSays(o, "Couldn't do that. Try again.")); } }
     catch (err) { e.target.checked = holdAll; alertRev("Can't reach the Village folder right now."); }
   };
+  // A preview picture of a game: drawn at full size (the world is 1536 x 896), then shrunk in clean steps so the pixel
+  // art stays sharp. Drawn directly rather than waiting for the browser to animate, so a background tab can't leave it black.
+  const TW = 384, TH = 224;
+  function blankish(cv) { const x = cv.getContext("2d"), d = x.getImageData(0, 0, cv.width, cv.height).data; let n = 0, s = 0, s2 = 0;
+    for (let i = 0; i < d.length; i += 4 * 37) { const v = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; s += v; s2 += v * v; n++; }
+    const m = s / n; return s2 / n - m * m < 60; /* nearly one flat colour */ }
+  async function snapGame(pkg) {
+    const cap = document.createElement("canvas"); cap.width = 1536; cap.height = 896;
+    cap.style.cssText = "position:fixed;left:-20000px;top:0;width:1536px;height:896px;pointer-events:none";
+    document.body.appendChild(cap);
+    let eng = null;
+    try {
+      await window.TBPlay.load(pkg);
+      eng = window.TBPlay.create(cap, pkg, { mode: "attract", fps: 12, lang: window.TBi18n && window.TBi18n.lang });
+      try { eng.pause(true); } catch (e) { }
+      const half = document.createElement("canvas"), out = document.createElement("canvas"); half.width = 768; half.height = 448; out.width = TW; out.height = TH;
+      for (let tries = 0; tries < 3; tries++) {
+        for (let k = 0; k < 6 + tries * 12; k++) eng.frame(1 / 12);
+        await new Promise((r) => setTimeout(r, 60 + tries * 300)); eng.frame(1 / 12); /* pictures that were still decoding */
+        const hx = half.getContext("2d"), ox = out.getContext("2d"); hx.imageSmoothingEnabled = ox.imageSmoothingEnabled = true; hx.imageSmoothingQuality = ox.imageSmoothingQuality = "high";
+        hx.drawImage(cap, 0, 0, 768, 448); ox.fillStyle = "#161c2e"; ox.fillRect(0, 0, TW, TH); ox.drawImage(half, 0, 0, TW, TH);
+        if (!blankish(out)) { let url = out.toDataURL("image/webp", 0.82); if (!url.startsWith("data:image/webp")) url = out.toDataURL("image/jpeg", 0.86); return url; }
+      }
+      return null;
+    } finally { try { eng && eng.stop(); } catch (e) { } try { cap.remove(); } catch (e) { } }
+  }
+  window.TBVillageSnap = snapGame;
   async function captureThumbs(btn) {
     const all = [...games.values()].filter((g) => g.id);
     if (!all.length) return;
-    const off = document.createElement("canvas"); off.width = 320; off.height = 187; const ox = off.getContext("2d");
-    let done = 0, made = 0;
+    let done = 0, made = 0, blank = 0;
     for (const g of all) {
       done++; if (btn) btn.textContent = "Capturing " + done + "/" + all.length;
       try {
         if (!g.pkg) { const html = await fetchPkgHtml(g.id); if (!html) continue; const p = fromHTML(html); if (!p) continue; g.pkg = p; }
-        const cap = document.createElement("canvas"); cap.width = 1536; cap.height = 896;
-        cap.style.cssText = "position:fixed;left:-10000px;top:0;width:384px;height:224px;pointer-events:none";
-        document.body.appendChild(cap);
-        await window.TBPlay.load(g.pkg);
-        const eng = window.TBPlay.create(cap, g.pkg, { mode: "attract", fps: 12, lang: window.TBi18n && window.TBi18n.lang });
-        await new Promise((r) => setTimeout(r, 900));
-        ox.fillStyle = "#161c2e"; ox.fillRect(0, 0, off.width, off.height); ox.drawImage(cap, 0, 0, off.width, off.height);
-        try { eng.stop(); } catch (e) { } try { cap.remove(); } catch (e) { }
-        const thumb = off.toDataURL("image/jpeg", 0.62);
+        const thumb = await snapGame(g.pkg); if (!thumb) { blank++; continue; } /* never replace a preview with a blank one */
         const r = await fetch(C.endpoint, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "thumb", code: C.code || "", id: g.id, thumb }) });
         const o = await r.json().catch(() => null);
         if (o && o.ok) { made++; g.thumb = thumb; showThumb(g); }
       } catch (e) { }
     }
-    if (btn) { btn.disabled = false; btn.textContent = "Previews made (" + made + ")"; setTimeout(() => { btn.textContent = "Make previews"; }, 5000); }
+    if (btn) { btn.disabled = false; btn.textContent = "Previews made (" + made + ")" + (blank ? " · " + blank + " blank skipped" : ""); setTimeout(() => { btn.textContent = "Make previews"; }, 8000); }
   }
   $("bRev").onclick = openReview; $("revClose").onclick = () => $("mRev").classList.remove("on"); $("revUnlock").onclick = unlock;
   $("revPin").addEventListener("keydown", (e) => { if (e.key === "Enter") unlock(); });

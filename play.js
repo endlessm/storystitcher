@@ -876,7 +876,9 @@
     raf = requestAnimationFrame(tick);
     return {
       stop() { alive = false; cancelAnimationFrame(raf); removeEventListener("keydown", kd); removeEventListener("keyup", ku); },
-      pause(v) { paused = v; }, restart, get state() { return state; }, get player() { return player; }, get scene() { return si; }, get cast() { return S; }, get abilities() { return abil; }, get hook() { return hook; }, draw,
+      pause(v) { paused = v; }, restart,
+      /* draws one step now, without waiting for the browser to animate (for preview pictures, even in a background tab) */
+      frame(dt = 1 / 12) { update(dt); draw(); }, get state() { return state; }, get player() { return player; }, get scene() { return si; }, get cast() { return S; }, get abilities() { return abil; }, get hook() { return hook; }, draw,
     };
   }
   global.TBPlay = { create, load };
