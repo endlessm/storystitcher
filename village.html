@@ -85,6 +85,26 @@ main{padding:6px max(3vw,16px) 40px}
 .langsw{display:inline-flex;border:2px solid var(--line,#e6e6e6);border-radius:10px;overflow:hidden;flex-shrink:0;background:#fff}
 .langsw button{border:0;background:transparent;font:800 13px Nunito,system-ui,sans-serif;padding:0 10px;min-height:44px;min-width:40px;color:#5b6170;cursor:pointer}
 .langsw button.on{background:#485884;color:#fff}.langsw button:focus-visible{outline:3px solid #4697ac;outline-offset:-3px}
+/* admin view: facilitator tools behind the PIN; the bins only show in admin view */
+body:not(.admin) .del,body:not(.admin) #fullRemove{display:none!important}
+.ctl #bAdmin.on{background:#924159;border-color:#924159;color:#fff}
+#mAdmin{position:fixed;inset:0;z-index:60;background:rgba(22,28,46,.6);display:none;place-items:center;padding:16px}
+#mAdmin.on{display:grid}
+#mAdmin .box{background:#fff;border-radius:18px;padding:22px 24px;width:min(520px,100%);box-shadow:0 20px 50px rgba(0,0,0,.3);border-top:6px solid #924159}
+#mAdmin h2{font:600 24px Fredoka;margin:0 0 6px;color:var(--ink)}
+#mAdmin p{margin:0 0 14px;color:#5b6170;font-weight:700}
+#mAdmin label{display:block;font-weight:800;margin-bottom:6px}
+#mAdmin input{width:100%;border:2px solid #e6e6e6;border-radius:12px;padding:10px 12px;font:700 17px Nunito}
+#mAdmin .err{color:#924159;font-weight:800;min-height:22px;margin-top:6px}
+#mAdmin .row{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+#mAdmin .row button{border:2px solid #e6e6e6;background:#fff;color:var(--ink);border-radius:12px;padding:8px 16px;font:600 16px Fredoka;min-height:44px}
+#mAdmin .row button.go{background:#485884;border-color:#485884;color:#fff}
+#mAdmin .tools{display:grid;gap:10px}
+#mAdmin .tool{display:block;text-align:left;border:2px solid #e6e6e6;background:#fff;color:var(--ink);border-radius:14px;padding:12px 14px;min-height:44px}
+#mAdmin .tool:hover{border-color:#485884}
+#mAdmin .tool b{display:block;font:600 18px Fredoka}
+#mAdmin .tool small{display:block;color:#5b6170;font-weight:700;font-size:14px;margin-top:2px}
+#mAdmin .tool:disabled{opacity:.75;cursor:progress}
 /* remove a game (facilitators) */
 #mDel{position:fixed;inset:0;z-index:60;background:rgba(22,28,46,.6);display:none;place-items:center;padding:16px}
 #mDel.on{display:grid}
@@ -126,7 +146,7 @@ main{padding:6px max(3vw,16px) 40px}
   <div><h1>Everyone Belongs Here</h1><div class="sub" id="sub">The StoryStitcher Village</div></div>
   <span class="sp"></span>
   <span class="count" id="count">0 games</span>
-  <div class="ctl"><span class="langsw" data-lang-toggle></span><button id="fSession" class="on">This Workshop</button><button id="fAll">All Day</button><button id="bNew" title="Start a new workshop from now, with its own section in All Day">New Workshop</button><button id="bRev" title="Games waiting for a facilitator check">Checks</button><button id="bThumbs" title="Generate a preview image for every game so the Village loads instantly (run once after new games)">Make previews</button><button id="bFs">Full Screen</button></div>
+  <div class="ctl"><span class="langsw" data-lang-toggle></span><button id="fSession" class="on">This Workshop</button><button id="fAll">All Day</button><button id="bRev" title="Games waiting for a facilitator check">Checks</button><button id="bFs">Full Screen</button><button id="bAdmin" title="Admin tools for facilitators (PIN)">Admin</button></div>
 </header>
 <div class="banner" id="banner"></div>
 <main><div id="grid"><div class="empty" id="empty">Waiting for the first game…<small>Teams press “Send to Gallery” and their game appears here.</small></div></div></main>
@@ -138,6 +158,24 @@ main{padding:6px max(3vw,16px) 40px}
   <input id="mDelPin" type="password" autocomplete="off">
   <div class="err" id="mDelErr" role="alert"></div>
   <div class="row"><button id="mDelNo">Cancel</button><button id="mDelGo" class="go">Remove</button></div>
+</div></div>
+<div id="mAdmin" role="dialog" aria-modal="true" aria-labelledby="mAdminT"><div class="box">
+  <h2 id="mAdminT">Admin</h2>
+  <div id="admLock">
+    <p>Type the admin PIN to switch on admin view.</p>
+    <label for="admPin">Admin PIN</label>
+    <input id="admPin" type="password" autocomplete="off" inputmode="numeric">
+    <div class="err" id="admErr" role="alert"></div>
+    <div class="row"><button id="admNo">Cancel</button><button id="admGo" class="go">Unlock</button></div>
+  </div>
+  <div id="admTools" hidden>
+    <p>Admin view is on. Every game shows a bin, so you can remove it.</p>
+    <div class="tools">
+      <button id="bNew" class="tool"><b>Start a new workshop</b><small>This Workshop shows only games sent from now on. All Day keeps each workshop in its own section.</small></button>
+      <button id="bThumbs" class="tool"><b>Make previews</b><small>Makes a picture for every game so the Village loads fast. Run it after new games arrive. It takes a while; you can close this and keep going.</small></button>
+    </div>
+    <div class="row"><button id="admOff">Leave admin view</button><button id="admClose" class="go">Done</button></div>
+  </div>
 </div></div>
 <div id="mWs" role="dialog" aria-modal="true" aria-labelledby="mWsT"><div class="box">
   <h2 id="mWsT">Start a new workshop</h2>
@@ -155,9 +193,9 @@ main{padding:6px max(3vw,16px) 40px}
   <div id="revList"></div><div id="revEmpty">Nothing waiting. Games whose words are on the check list show up here.</div>
   <div class="foot"><button class="close" id="revClose">Close</button></div>
 </div></div>
-<script src="config.js?v=20261212b"></script>
-<script src="i18n.js?v=20261212b"></script>
-<script src="play.js?v=20261212b"></script>
-<script src="village.js?v=20261212b"></script><script src="views.js?v=20261212b"></script><script src="tips.js?v=20261212b"></script>
+<script src="config.js?v=20261212c"></script>
+<script src="i18n.js?v=20261212c"></script>
+<script src="play.js?v=20261212c"></script>
+<script src="village.js?v=20261212c"></script><script src="views.js?v=20261212c"></script><script src="tips.js?v=20261212c"></script>
 </body>
 </html>

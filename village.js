@@ -181,13 +181,15 @@
   function askRemoveShop(w) {
     pending = { shop: w }; $("mDelT").textContent = "Remove this workshop?";
     $("mDelWhat").textContent = "“" + (w.label || tr("Workshop from {time}", { time: new Date(w.start).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) })) + "” and its heading leave All Day. Its games stay in the Village and join the workshop before it.";
-    $("mDelPin").value = ""; $("mDelErr").textContent = ""; $("mDel").classList.add("on"); $("mDelPin").focus();
+    delPinField(); $("mDelErr").textContent = ""; $("mDel").classList.add("on"); (admin ? $("mDelGo") : $("mDelPin")).focus();
   }
   function askRemove(g) {
     $("mDelT").textContent = "Remove this game?";
     pending = g; $("mDelWhat").textContent = "“" + (g.title || "Untitled game") + "” by " + (g.team || "a team") + " will disappear from the Village. The file goes to the Drive bin, so it can be brought back.";
-    $("mDelPin").value = ""; $("mDelErr").textContent = ""; $("mDel").classList.add("on"); $("mDelPin").focus(); /* the PIN is typed every time */
+    delPinField(); $("mDelErr").textContent = ""; $("mDel").classList.add("on"); (admin ? $("mDelGo") : $("mDelPin")).focus();
   }
+  // In admin view the PIN was typed once to unlock it, so the remove box only asks to confirm.
+  function delPinField() { const show = !admin; $("mDelPin").value = admin ? pinMem : ""; $("mDelPin").style.display = show ? "" : "none"; const lb = document.querySelector('label[for="mDelPin"]'); if (lb) lb.style.display = show ? "" : "none"; }
   function closeRemove() { pending = null; $("mDel").classList.remove("on"); }
   async function doRemove() {
     const g = pending; if (!g) return; const pin = $("mDelPin").value.trim();
@@ -282,7 +284,7 @@
         if (o && o.ok) { made++; g.thumb = thumb; showThumb(g); }
       } catch (e) { }
     }
-    if (btn) { btn.disabled = false; btn.textContent = "Previews made (" + made + ")" + (blank ? " · " + blank + " blank skipped" : ""); setTimeout(() => { btn.textContent = "Make previews"; }, 8000); }
+    if (btn) { const bt = $("bThumbs"); if (bt) bt.disabled = false; btn.textContent = "Previews made (" + made + ")" + (blank ? " · " + blank + " blank skipped" : ""); setTimeout(() => { btn.textContent = tr("Make previews"); }, 8000); }
   }
   $("bRev").onclick = openReview; $("revClose").onclick = () => $("mRev").classList.remove("on"); $("revUnlock").onclick = unlock;
   $("revPin").addEventListener("keydown", (e) => { if (e.key === "Enter") unlock(); });
@@ -328,11 +330,32 @@
   function closeFull() { if (!full) return; full.stop(); full = null; fullG = null; $("full").classList.remove("on"); for (const x of games.values()) if (x.engine) x.engine.pause(false); }
   $("fullBack").onclick = closeFull;
   $("fullRemove").onclick = () => { if (fullG) askRemove(fullG); };
-  addEventListener("keydown", (e) => { if (e.key === "Escape") { if ($("mWs").classList.contains("on")) closeWs(); else if ($("mDel").classList.contains("on")) closeRemove(); else if (full) closeFull(); else $("mRev").classList.remove("on"); } });
+  addEventListener("keydown", (e) => { if (e.key === "Escape") { if ($("mAdmin").classList.contains("on")) closeAdmin(); else if ($("mWs").classList.contains("on")) closeWs(); else if ($("mDel").classList.contains("on")) closeRemove(); else if (full) closeFull(); else $("mRev").classList.remove("on"); } });
+  // ---------- admin view: the facilitator tools, behind the PIN ----------
+  let admin = false; try { admin = sessionStorage.getItem("tbv_admin") === "1" && !!pinMem; } catch (e) { }
+  function setAdmin(on) {
+    admin = !!on; document.body.classList.toggle("admin", admin); $("bAdmin").classList.toggle("on", admin);
+    try { if (admin) sessionStorage.setItem("tbv_admin", "1"); else sessionStorage.removeItem("tbv_admin"); } catch (e) { }
+    $("admLock").hidden = admin; $("admTools").hidden = !admin;
+  }
+  function openAdmin() { $("admPin").value = ""; $("admErr").textContent = ""; setAdmin(admin); $("mAdmin").classList.add("on"); (admin ? $("admClose") : $("admPin")).focus(); }
+  const closeAdmin = () => $("mAdmin").classList.remove("on");
+  async function adminUnlock() {
+    const pin = $("admPin").value.trim(); if (!pin) { $("admErr").textContent = "Type the admin PIN."; $("admPin").focus(); return; }
+    if (!(await pinOk(pin))) { $("admErr").textContent = "That PIN isn't right."; $("admPin").select(); return; }
+    unlocked(pin); setAdmin(true); $("bNew").focus();
+  }
+  $("bAdmin").onclick = openAdmin; $("admGo").onclick = adminUnlock; $("admNo").onclick = closeAdmin; $("admClose").onclick = closeAdmin;
+  $("admOff").onclick = () => { setAdmin(false); closeAdmin(); };
+  $("admPin").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); adminUnlock(); } });
+  $("mAdmin").addEventListener("click", (e) => { if (e.target === $("mAdmin")) closeAdmin(); });
+  setAdmin(admin);
+  // While previews are being made, the Admin button shows how far it has got.
+  { const tb = $("bThumbs"), ab = $("bAdmin"); new MutationObserver(() => { const t = (tb.querySelector("b") || tb).textContent; ab.textContent = /^Capturing|^Previews made|blank/.test(t) ? tr("Admin") + " · " + t : tr("Admin"); }).observe(tb, { childList: true, characterData: true, subtree: true }); }
   // ---------- controls ----------
   const setFilter = (f) => { filter = f; $("fSession").classList.toggle("on", f === "session"); $("fAll").classList.toggle("on", f === "all"); render(); };
   $("fSession").onclick = () => setFilter("session"); $("fAll").onclick = () => setFilter("all");
-  $("bNew").onclick = () => { $("wsLabel").value = ""; $("wsErr").textContent = ""; $("mWs").classList.add("on"); $("wsLabel").focus(); };
+  $("bNew").onclick = () => { closeAdmin(); $("wsLabel").value = ""; $("wsErr").textContent = ""; $("mWs").classList.add("on"); $("wsLabel").focus(); };
   const closeWs = () => $("mWs").classList.remove("on");
   function startShop() {
     const label = $("wsLabel").value.trim(); if (!label) { $("wsErr").textContent = "Give the workshop a name."; $("wsLabel").focus(); return; }
@@ -341,7 +364,9 @@
   $("wsGo").onclick = startShop; $("wsNo").onclick = closeWs;
   $("wsLabel").addEventListener("keydown", (e) => { if (e.key === "Enter") startShop(); });
   $("mWs").addEventListener("click", (e) => { if (e.target === $("mWs")) closeWs(); });
-  { const tb = $("bThumbs"); if (tb) tb.onclick = () => { if (!LIVE) return; if (!thumbsSupported) { const old = tb.textContent; tb.textContent = "Deploy the backend update first"; setTimeout(() => { tb.textContent = old; }, 4000); return; } tb.disabled = true; captureThumbs(tb); }; }
+  { const tb = $("bThumbs"); if (tb) tb.onclick = () => { if (!LIVE || tb.disabled) return; const lb = tb.querySelector("b") || tb;
+    if (!thumbsSupported) { lb.textContent = tr("Deploy the backend update first"); setTimeout(() => { lb.textContent = tr("Make previews"); }, 4000); return; }
+    tb.disabled = true; captureThumbs(lb); }; }
   $("bFs").onclick = () => { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); } catch (e) { } };
   renderReview();
   if (LIVE) {
