@@ -702,7 +702,7 @@ function renderInspector() {
       <span class="hint">${esc(tr(role === "goal" ? "How close the player must get to reach it. Make it bigger if it's hard to reach." : "How close the player must get to pick it up. Make it bigger for small pieces."))} ${esc(tr("The dashed outline on the world shows it."))}</span></div>`; }
   if (role === "goal") html += goalHTML(l);
   if (role === "scenery") { const solid = l.solid == null ? window.TBPack.defaultSolid(a) : l.solid; html += `<div class="q"><label><input type="checkbox" id="iSolid" ${solid ? "checked" : ""}> Blocks the way</label><span class="hint">Ticked: the player and enemies walk around it.</span></div>` + hookHTML(l, a); }
-  if (a && (!a.act || R.carriesLight(a))) { const g = R.glowOf(l, a); html += `<div class="q"><label><input type="checkbox" id="iGlow" ${g ? "checked" : ""}> Gives off light</label>${g ? seg("iGlowKind", Object.entries(R.LIGHT_KINDS).filter(([k, v]) => !v.sw && k !== "moon").map(([k, v]) => [k, v.name]), g) : ""}<span class="hint">${g ? "It glows like this, brightest at dusk and night." : (a.act ? "Its flame lights up the world around it and goes wherever it goes. Best at dusk and night." : "For torches, fires, lamps and anything magic. Torches, campfires and lamps glow by themselves.")}</span></div>`; }
+  if (a && (!a.act || R.carriesLight(a))) { const g = R.glowOf(l, a); html += `<div class="q"><label><input type="checkbox" id="iGlow" ${g ? "checked" : ""}> Gives off light</label>${g ? glowHTML(l, g) : `<span class="hint">${a.act ? "Its flame lights up the world around it and goes wherever it goes. Best at dusk and night." : "For torches, fires, lamps and anything magic. Torches, campfires and lamps glow by themselves."}</span>`}</div>`; }
   html += `<hr><div class="q"><label for="iSize">Size</label><input type="range" id="iSize" min="0.5" max="2.5" step="0.1" value="${l.scale || 1}"></div>
     <div class="row"><button class="btn" id="iFlip" title="Flip left to right (F)">⇄ Flip</button><button class="btn" id="iCopy">Copy</button></div>
     <div class="row"><button class="btn" id="iDel" style="color:#bb455c">Remove</button><button class="btn" id="iDone">Done</button></div>`;
@@ -740,8 +740,11 @@ function renderInspector() {
   if ($("iSightR")) { $("iSightR").onpointerdown = () => snap(); $("iSightR").oninput = (e) => { l.sightRange = +e.target.value; e.target.previousElementSibling.querySelector(".hint").textContent = l.sightRange + " tiles"; redraw(); markDirty(); }; }
   bindSeg("iNotice", (v) => { snap(); l.notice = +v; refresh(); });
   bindSeg("iSeen", (v) => { snap(); l.seen = v; refresh(); });
-  if ($("iGlow")) $("iGlow").onchange = (e) => { snap(); const auto = R.glowOf({ ...l, glow: undefined }, a); if (e.target.checked) { if (auto) delete l.glow; else l.glow = a && a.act ? "torch" : "lantern"; } else l.glow = false; refresh(); markDirty(); };
-  bindSeg("iGlowKind", (v) => { snap(); l.glow = v; refresh(); markDirty(); });
+  if ($("iGlow")) $("iGlow").onchange = (e) => { snap(); const auto = R.glowOf({ ...l, glow: undefined }, a); if (e.target.checked) { if (auto) delete l.glow; else l.glow = a && a.act ? "torch" : "lantern"; } else { l.glow = false; for (const k of ["glowColour", "glowSize", "glowEnergy", "glowFlicker"]) delete l[k]; } refresh(); markDirty(); };
+  bindSeg("iGlowFl", (v) => { snap(); l.glowFlicker = +v; refresh(); markDirty(); });
+  if ($("gPick")) bindPicker("gPick", l.glowColour || (R.LIGHT_KINDS[R.glowOf(l, a)] || R.LIGHT_KINDS.lantern).c, () => snap(), (c) => { l.glowColour = c; redraw(); markDirty(); });
+  for (const [id, key, fmt] of [["gSize", "glowSize", (v) => v.toFixed(1) + "×"], ["gBright", "glowEnergy", (v) => Math.round(v * 100) + "%"]]) { const sl = $(id); if (!sl) continue;
+    sl.onpointerdown = () => snap(); sl.oninput = () => { l[key] = +sl.value; sl.previousElementSibling.querySelector(".hint").textContent = fmt(+sl.value); redraw(); markDirty(); }; }
   if ($("iSolid")) $("iSolid").onchange = (e) => { snap(); l.solid = e.target.checked; markDirty(); };
   $("iSize").onpointerdown = () => snap(); $("iSize").oninput = (e) => { l.scale = +e.target.value; redraw(); markDirty(); };
   $("iFlip").onclick = flipSel; $("iCopy").onclick = copySel; $("iDel").onclick = removeSel; $("iDone").onclick = () => select(null);
@@ -750,6 +753,36 @@ function renderInspector() {
 // ---------- a light's settings ----------
 const LIGHT_COLS = [["Warm", [255, 200, 110]], ["Fire", [255, 140, 50]], ["Gold", [255, 222, 120]], ["White", [240, 240, 255]], ["Blue", [120, 200, 255]], ["Green", [150, 255, 140]], ["Pink", [255, 140, 200]], ["Purple", [180, 130, 255]]];
 const hexOf = (c) => "#" + c.map((v) => v.toString(16).padStart(2, "0")).join("");
+// A full colour picker that stays open: a square for how pale or deep, a bar for the hue, and the hex code
+const hsvOf = ([r, g, b]) => { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let h = 0;
+  if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return [(h * 60 + 360) % 360, mx ? d / mx : 0, mx]; };
+const rgbOf = (h, s, v) => { const f = (n) => { const k = (n + h / 60) % 6; return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1)))); }; return [f(5), f(3), f(1)]; };
+function pickerHTML(id, rgb) {
+  return `<div class="cpick" id="${id}"><div class="cp-sv"><i></i></div><input type="range" class="cp-hue" min="0" max="359" step="1" aria-label="${esc(tr("Hue"))}">
+    <div class="cp-row"><span class="cp-sw"></span><input type="text" class="cp-hex" maxlength="7" spellcheck="false" aria-label="${esc(tr("Colour code"))}" value="${hexOf(rgb)}"></div></div>`;
+}
+function bindPicker(id, rgb, onStart, onPick) {
+  const box = $(id), sv = box.querySelector(".cp-sv"), knob = sv.firstElementChild, hue = box.querySelector(".cp-hue"), hex = box.querySelector(".cp-hex"), sw = box.querySelector(".cp-sw");
+  let [h, s, v] = hsvOf(rgb);
+  const show = (from) => { const c = rgbOf(h, s, v), x = hexOf(c); sv.style.background = `linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,hsl(${h},100%,50%))`;
+    knob.style.left = s * 100 + "%"; knob.style.top = (1 - v) * 100 + "%"; knob.style.background = x; sw.style.background = x; hue.value = Math.round(h); if (from !== "hex") hex.value = x; return c; };
+  show();
+  const at = (e) => { const r = sv.getBoundingClientRect(); s = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); v = Math.min(1, Math.max(0, 1 - (e.clientY - r.top) / r.height)); onPick(show()); };
+  sv.onpointerdown = (e) => { onStart(); sv.setPointerCapture(e.pointerId); at(e); sv.onpointermove = at; };
+  sv.onpointerup = sv.onpointercancel = () => { sv.onpointermove = null; };
+  hue.onpointerdown = () => onStart(); hue.oninput = () => { h = +hue.value; if (s < 0.05) s = 0.6; onPick(show()); }; /* a grey picks up the hue it's given */
+  hex.onfocus = () => onStart(); hex.oninput = () => { const m = /^#?([0-9a-f]{6})$/i.exec(hex.value.trim()); if (!m) return; const n = parseInt(m[1], 16); [h, s, v] = hsvOf([n >> 16, (n >> 8) & 255, n & 255]); onPick(show("hex")); };
+  hex.onblur = () => show();
+}
+// a piece's own light (Gives off light): still or flickering, its size, brightness and colour; it starts from the kind of light the piece is
+function glowHTML(l, g) {
+  const k = R.LIGHT_KINDS[g] || R.LIGHT_KINDS.lantern, col = l.glowColour || k.c, size = l.glowSize == null ? k.size : l.glowSize, en = l.glowEnergy == null ? k.e : l.glowEnergy, fl = l.glowFlicker == null ? k.f : l.glowFlicker;
+  return seg("iGlowFl", [["0", "Still"], ["0.6", "Flicker"]], fl > 0 ? "0.6" : "0") +
+    `<div class="glowset"><label for="gSize">Size <span class="hint">${size.toFixed(1)}×</span></label><input type="range" id="gSize" min="0.3" max="4" step="0.1" value="${size}">
+    <label for="gBright">Brightness <span class="hint">${Math.round(en * 100)}%</span></label><input type="range" id="gBright" min="0.2" max="1.6" step="0.05" value="${en}">
+    <label>Colour</label>${pickerHTML("gPick", col)}
+    <span class="hint">Brightest at dusk and night.</span></div>`;
+}
 function lightInspector(l) {
   const box = $("insp"), k = R.LIGHT_KINDS[l.kind] || R.LIGHT_KINDS.lantern, col = l.colour || k.c, size = l.size == null ? k.size : l.size, en = l.energy == null ? k.e : l.energy, fl = l.flicker == null ? k.f : l.flicker;
   $("toolFlip").disabled = true; box.style.setProperty("--rc", hexOf(col)); box.style.setProperty("--rct", inkOn(hexOf(col))); $("rTitle").textContent = "This light"; $("rOpen").textContent = "Light settings";
