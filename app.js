@@ -610,7 +610,7 @@ function inkOn(c) { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || "").trim());
 function renderInspector() {
   if (tool === "paint") return syncTilePanel(); /* the tile settings stand in while painting */
   if (P && selLight()) return lightInspector(selLight());
-  const box = $("insp"), l = selected(); $("toolFlip").disabled = !l; box.style.setProperty("--rc", l ? (ROLE[l.role] || ROLE.scenery).col : "#217d94"); box.style.setProperty("--rct", inkOn(l ? (ROLE[l.role] || ROLE.scenery).col : "#217d94")); $("rTitle").textContent = l ? "This piece" : "Your game"; $("rOpen").textContent = l ? "Piece settings" : "Game settings";
+  const box = $("insp"), l = selected(); $("toolFlip").disabled = !l; const themeCol = getComputedStyle(document.documentElement).getPropertyValue("--sw-blue").trim() || "#217d94"; /* the page's main colour (purple in Dev mode) */ box.style.setProperty("--rc", l ? (ROLE[l.role] || ROLE.scenery).col : themeCol); box.style.setProperty("--rct", inkOn(l ? (ROLE[l.role] || ROLE.scenery).col : themeCol)); $("rTitle").textContent = l ? "This piece" : "Your game"; $("rOpen").textContent = l ? "Piece settings" : "Game settings";
   if (!P) { box.innerHTML = ""; return; }
   if (!l) {
     const many = P.scenes && P.scenes.length > 1, others = many ? P.scenes.filter((r) => r.id !== P.sceneId) : [], idx = sceneIndex();
