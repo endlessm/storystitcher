@@ -49,13 +49,18 @@ main{padding:6px max(3vw,16px) 40px}
 .card .meta{border-top:4px solid #217d94}.card:nth-child(5n+2) .meta{border-top-color:#63a95a}.card:nth-child(5n+3) .meta{border-top-color:#7c65dd}.card:nth-child(5n+4) .meta{border-top-color:#e54b4b}.card:nth-child(5n+5) .meta{border-top-color:#f7df6a}
 .card b{display:block;font:600 19px/1.15 Fredoka;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card small{color:var(--muted);font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
-.heart{border:2px solid #f6bebe;background:#fff;color:#bb455c;border-radius:12px;min-width:64px;height:44px;font:700 17px Fredoka;display:flex;align-items:center;justify-content:center;gap:6px;flex:none}
+.heart{border:2px solid #f6bebe;background:#fff;color:#bb455c;border-radius:12px;min-width:52px;height:38px;padding:0 8px;font:700 16px Fredoka;display:flex;align-items:center;justify-content:center;gap:6px;flex:none}
 .heart.done{background:var(--rasp);border-color:var(--rasp);color:#fff}
 .del{border:2px solid #e6e6e6;background:#fff;color:#8a90a0;border-radius:12px;width:44px;height:44px;display:grid;place-items:center;flex:none;padding:0}
 .del:hover{border-color:#bb455c;color:#bb455c}
 .del svg{width:20px;height:20px}
-.mini{border:2px solid #e6e6e6;background:#fff;color:#325a7a;border-radius:12px;width:44px;height:44px;display:grid;place-items:center;flex:none;padding:0}
-.mini:hover{border-color:#217d94;color:#217d94}.mini svg{width:20px;height:20px}
+.cardbtns{position:absolute;top:8px;right:8px;display:flex;gap:6px;z-index:2}
+.mini{border:0;background:rgba(30,42,54,.72);color:#fff;border-radius:50%;width:34px;height:34px;display:grid;place-items:center;flex:none;padding:0;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.mini[hidden]{display:none}.mini:hover,.mini:focus-visible{background:#217d94}.mini svg{width:17px;height:17px}
+#fullbar button[hidden]{display:none}
+#fullLoad{position:absolute;inset:72px 0 0 0;display:flex;align-items:center;justify-content:center;gap:12px;color:#ddebd3;font:600 20px Fredoka;z-index:1}#fullLoad[hidden]{display:none}
+#fullLoad .spin{width:26px;height:26px;border:4px solid rgba(255,255,255,.25);border-top-color:#35a097;border-radius:50%;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 .dlg{position:fixed;inset:0;background:rgba(30,42,54,.55);display:none;align-items:center;justify-content:center;z-index:60;padding:16px}.dlg.on{display:flex}
 .dlg .box{background:#fff;border-radius:16px;padding:20px 22px;width:min(460px,100%);box-shadow:0 10px 40px rgba(0,0,0,.3)}
 .dlg h2{font:600 24px Fredoka;margin:0 0 6px;color:#1e2a36;overflow-wrap:anywhere}.dlg p{margin:6px 0}
@@ -188,7 +193,7 @@ body:not(.admin) .del,body:not(.admin) #fullRemove{display:none!important}
 </header>
 <div class="banner" id="banner"></div>
 <main><div id="grid"><div class="empty" id="empty">Waiting for the first game…<small>Teams press “Send to Gallery” and their game appears here.</small></div></div></main>
-<div id="full"><div id="fullbar"><div><b id="fullTitle" class="no-i18n"></b><small id="fullTeam" class="no-i18n"></small></div><span class="sp"></span><button id="fullShare">Share</button><button id="fullRemix">Remix</button><button id="fullRemove" class="rm">Remove</button><button id="fullBack">Back to the Village</button></div><canvas id="fullcv" tabindex="0"></canvas><div class="hint">Arrow keys or WASD to move · Shift to run · Space to talk or repel · X to grapple · Esc to go back</div></div>
+<div id="full"><div id="fullLoad" hidden><span class="spin" aria-hidden="true"></span><span>Opening the game…</span></div><div id="fullbar"><div><b id="fullTitle" class="no-i18n"></b><small id="fullTeam" class="no-i18n"></small></div><span class="sp"></span><button id="fullShare">Share</button><button id="fullRemix">Remix</button><button id="fullRemove" class="rm">Remove</button><button id="fullBack">Back to the Village</button></div><canvas id="fullcv" tabindex="0"></canvas><div class="hint">Arrow keys or WASD to move · Shift to run · Space to talk or repel · X to grapple · Esc to go back</div></div>
 <div id="mShare" class="dlg" role="dialog" aria-modal="true" aria-labelledby="shT"><div class="box">
   <h2 id="shT" class="no-i18n">Share this game</h2>
   <p>Anyone with this link can play the game.</p>
@@ -250,9 +255,9 @@ body:not(.admin) .del,body:not(.admin) #fullRemove{display:none!important}
   <div id="revList"></div><div id="revEmpty">Nothing waiting. Games whose words are on the check list show up here.</div>
   <div class="foot"><button class="close" id="revClose">Close</button></div>
 </div></div>
-<script src="config.js?v=20261212w"></script>
-<script src="i18n.js?v=20261212w"></script>
-<script src="play.js?v=20261212w"></script>
-<script src="village.js?v=20261212w"></script><script src="views.js?v=20261212w"></script><script src="tips.js?v=20261212w"></script>
+<script src="config.js?v=20261212x"></script>
+<script src="i18n.js?v=20261212x"></script>
+<script src="play.js?v=20261212x"></script>
+<script src="village.js?v=20261212x"></script><script src="views.js?v=20261212x"></script><script src="tips.js?v=20261212x"></script>
 </body>
 </html>

@@ -95,12 +95,13 @@
     const h = document.createElement("button"); h.className = "heart" + (voted(g.vkey) ? " done" : ""); h.title = "Give this game a heart"; h.onclick = () => vote(g, h); g.heartEl = h; syncHeart(g);
     const x = document.createElement("button"); x.className = "del"; x.title = "Remove from the Village (facilitators)"; x.setAttribute("aria-label", "Remove " + (g.title || "this game") + " from the Village"); x.innerHTML = TRASH; x.onclick = () => askRemove(g);
     const btns = [];
-    if (LIVE && g.id) { /* share it, or remix it in StoryStitcher */
+    if (LIVE && g.id) { /* share it, or remix it in StoryStitcher: small, on the picture's corner, clear of the names */
       const sh = document.createElement("button"); sh.className = "mini"; sh.title = tr("Share this game"); sh.setAttribute("aria-label", tr("Share") + " " + (g.title || tr("this game"))); sh.innerHTML = SHARE; sh.onclick = () => shareGame(g);
-      const rx = document.createElement("button"); rx.className = "mini"; rx.title = tr("Remix this game in StoryStitcher"); rx.setAttribute("aria-label", tr("Remix") + " " + (g.title || tr("this game"))); rx.innerHTML = REMIX; rx.onclick = () => remixGame(g);
+      const rx = document.createElement("button"); rx.className = "mini rx"; rx.hidden = !canRemix(g); rx.title = tr("Remix this game in StoryStitcher"); rx.setAttribute("aria-label", tr("Remix") + " " + (g.title || tr("this game"))); rx.innerHTML = REMIX; rx.onclick = () => remixGame(g);
       btns.push(sh, rx);
     }
-    meta.append(t, ...btns, h, x); d.appendChild(meta);
+    if (btns.length) { const cb = document.createElement("div"); cb.className = "cardbtns"; cb.append(...btns); d.appendChild(cb); }
+    meta.append(t, h, x); d.appendChild(meta);
     const rv = document.createElement("div"); rv.className = "review"; const why = document.createElement("div"); why.className = "why"; g.whyEl = why;
     const ok = document.createElement("button"); ok.className = "ok"; ok.textContent = "Show in the Village"; ok.onclick = () => approve(g, ok); rv.append(why, ok); d.appendChild(rv); syncWhy(g);
     if (fresh) { const n = document.createElement("div"); n.className = "new"; n.textContent = "New!"; d.appendChild(n); setTimeout(() => n.remove(), 60000); }
@@ -338,7 +339,7 @@
       try { localStorage.setItem("tbv_list", JSON.stringify(out.games.map((m) => ({ id: m.id, team: m.team, title: m.title, created: m.created, votes: m.votes, held: m.held, why: m.why, thumb: m.thumb })))); } catch (e) { }
       /* previews for games that arrived since: at most once a minute (the whole set is a few MB) */
       if (!first && Date.now() - lastThumbs > 60000 && [...games.values()].some((g) => g.id && !g.thumb && !g.held)) loadThumbs();
-      first = false; openWanted(true);
+      first = false; openWanted();
     } catch (e) { $("banner").textContent = "Can't reach the Village folder right now. Games will appear when the connection comes back."; $("banner").classList.add("on"); }
     busy = false;
   }
@@ -362,16 +363,21 @@
     syncHeart(g);
   }
   async function openFull(g) {
-    if (!g.pkg) { try { const html = await fetchPkgHtml(g.id); if (html) { const p = fromHTML(html); if (p) { g.pkg = p; await window.TBPlay.load(p); } } } catch (e) { } }
+    if (!g.pkg) { try { const html = await fetchPkgHtml(g.id); if (html) { const p = fromHTML(html); if (p) g.pkg = p; } } catch (e) { } }
     if (!g.pkg) return;
+    try { await window.TBPlay.load(g.pkg); } catch (e) { return; } /* a card may still be loading the same game: wait for its pictures */
     for (const x of games.values()) if (x.engine) x.engine.pause(true);
     $("fullTitle").textContent = g.title || tr("Untitled game"); $("fullTeam").textContent = tr("by {team}", { team: g.team || tr("a team") });
+    $("fullRemix").hidden = !canRemix(g); $("fullShare").hidden = !(LIVE && g.id); $("fullLoad").hidden = true; if (full) { full.stop(); full = null; }
     $("full").classList.add("on"); const pkg = { ...g.pkg }; fullG = g;
     full = window.TBPlay.create($("fullcv"), pkg, { mode: "play", lang: window.TBi18n && window.TBi18n.lang }); $("fullcv").focus();
   }
   // ---------- sharing, saving and remixing a game ----------
   const SHARE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
   const REMIX = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4-4 4"/><path d="M3 11V9a2 2 0 0 1 2-2h16"/><path d="M7 21l-4-4 4-4"/><path d="M21 13v2a2 2 0 0 1-2 2H3"/></svg>';
+  /* games sent before 12 Dec 2026 (10:45 UTC) hold only the finished game, not its scenes and pieces, so they can't be remixed */
+  const REMIX_FROM = Date.UTC(2026, 11, 12, 10, 45);
+  const canRemix = (g) => !!(g && g.id && (g.created || 0) >= REMIX_FROM);
   const linkOf = (g) => location.href.split("#")[0] + "#play=" + encodeURIComponent(g.id); /* in Dev mode, links stay in the Dev Village */
   const fileName = (g) => ((g.team || "team") + "-" + (g.title || "game")).replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").toLowerCase() + ".html";
   let shareG = null, qrLib = null;
@@ -406,14 +412,32 @@
   $("fullRemix").onclick = () => { if (fullG) remixGame(fullG); };
   // A shared link (…#play=id) opens that game once the Village knows its games
   let wantPlay = (/#play=([^&]+)/.exec(location.hash) || [])[1]; wantPlay = wantPlay && decodeURIComponent(wantPlay);
-  function openWanted(final) {
-    if (!wantPlay) return; const g = [...games.values()].find((x) => x.id === wantPlay);
-    if (g && !g.held) { wantPlay = null; openFull(g); } else if (final) { wantPlay = null; note(tr("That game isn't in the Village right now. It may be waiting to be checked, or it was taken out.")); }
+  const gone = () => note(tr("That game isn't in the Village right now. It may be waiting to be checked, or it was taken out."));
+  /* a shared link goes straight to its game: the player opens at once, over the Village, and the game loads into it */
+  async function openDirect() {
+    const id = wantPlay; $("fullTitle").textContent = tr("Opening the game…"); $("fullTeam").textContent = ""; $("fullShare").hidden = $("fullRemix").hidden = $("fullRemove").hidden = true;
+    $("fullLoad").hidden = false; $("full").classList.add("on");
+    let p = null; try { const html = await fetchPkgHtml(id); p = html && fromHTML(html); if (p) await window.TBPlay.load(p); } catch (e) { p = null; }
+    if (wantPlay !== id || !$("full").classList.contains("on")) return; /* closed meanwhile, or the Village already opened it */
+    if (!p) { if (!first) { wantPlay = null; closeFull(true); gone(); } return; }
+    const real = [...games.values()].find((x) => x.id === id);
+    if (real && real.held && !admin) { wantPlay = null; closeFull(true); gone(); return; }
+    const g = real || { id, title: p.title || "", team: p.team || "", created: p.made ? Date.parse(p.made) : 0 };
+    g.pkg = g.pkg || p; if (real || !first) wantPlay = null; $("fullRemove").hidden = false; openFull(g);
   }
-  function closeFull() { if (!full) return; full.stop(); full = null; fullG = null; $("full").classList.remove("on"); for (const x of games.values()) if (x.engine) x.engine.pause(false); }
-  $("fullBack").onclick = closeFull;
+  /* once the Village knows its games: the linked game is checked against them (still there, and not held) */
+  function openWanted() {
+    if (!wantPlay) return; const g = [...games.values()].find((x) => x.id === wantPlay);
+    if (!g || (g.held && !admin)) { wantPlay = null; closeFull(true); gone(); return; }
+    if (fullG && fullG.id === g.id) { wantPlay = null; if (fullG !== g) { g.pkg = g.pkg || fullG.pkg; fullG = g; $("fullRemix").hidden = !canRemix(g); $("fullTitle").textContent = g.title || tr("Untitled game"); $("fullTeam").textContent = tr("by {team}", { team: g.team || tr("a team") }); } return; }
+    if (!$("fullLoad").hidden) return; /* still loading: openDirect finishes it */
+    wantPlay = null; openFull(g);
+  }
+  function closeFull(force) { if (!full && !force) return; if (full) full.stop(); full = null; fullG = null; $("full").classList.remove("on"); $("fullLoad").hidden = true; $("fullRemove").hidden = false;
+    if (location.hash.startsWith("#play=")) history.replaceState(null, "", location.pathname + location.search); for (const x of games.values()) if (x.engine) x.engine.pause(false); }
+  $("fullBack").onclick = () => closeFull(true);
   $("fullRemove").onclick = () => { if (fullG) askRemove(fullG); };
-  addEventListener("keydown", (e) => { if (e.key === "Escape") { if ($("mNote").classList.contains("on")) $("mNote").classList.remove("on"); else if ($("mShare").classList.contains("on")) closeShare(); else if ($("mRen").classList.contains("on")) closeRename(); else if ($("mAdmin").classList.contains("on")) closeAdmin(); else if ($("mWs").classList.contains("on")) closeWs(); else if ($("mDel").classList.contains("on")) closeRemove(); else if (full) closeFull(); else $("mRev").classList.remove("on"); } });
+  addEventListener("keydown", (e) => { if (e.key === "Escape") { if ($("mNote").classList.contains("on")) $("mNote").classList.remove("on"); else if ($("mShare").classList.contains("on")) closeShare(); else if ($("mRen").classList.contains("on")) closeRename(); else if ($("mAdmin").classList.contains("on")) closeAdmin(); else if ($("mWs").classList.contains("on")) closeWs(); else if ($("mDel").classList.contains("on")) closeRemove(); else if (full) closeFull($("full").classList.contains("on")); else $("mRev").classList.remove("on"); } });
   // ---------- admin view: the facilitator tools, behind the PIN ----------
   let admin = false; try { admin = sessionStorage.getItem("tbv_admin") === "1" && !!pinMem; } catch (e) { }
   function setAdmin(on) {
@@ -494,6 +518,7 @@
     (async () => {
       try { const t = await cache.get("__thumbs"); if (t && typeof t === "object") thumbMap = t; } catch (e) { }
       try { const cl = JSON.parse(localStorage.getItem("tbv_list") || "null"); if (cl && cl.length) { for (const m of cl) ensureCard(m, false); render(); } } catch (e) { }
+      if (wantPlay) openDirect();
       loadThumbs(); poll(); setInterval(poll, POLL); /* the list and the previews at the same time */
     })();
   } else samples();
