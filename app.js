@@ -1212,6 +1212,7 @@ function makersInit() {
   $("tAdd2").onclick = async () => { const id = await keepMade("threadling"); if (id) addAsset(id, "friend"); };
   for (const [k, v] of Object.entries(R.LIGHT_KINDS)) { const b = document.createElement("button"); b.id = "lightAdd_" + k; b.innerHTML = `<i style="background:${hexOf(v.c)};color:${hexOf(v.c)}"></i>${esc(v.name)}`; b.onclick = () => addLight(k); $("lightAdd").appendChild(b); }
   $("hAdd2").onclick = async () => { const id = await keepMade("house"); if (id) addAsset(id, "scenery"); };
+  weaverInit();
 }
 function renderT() {
   const T = A.townie, o = window.TBMakers.threadlingOptions(T), t = MK.t, f = $("tFields"); f.innerHTML = "";
@@ -1220,6 +1221,53 @@ function renderT() {
   f.append(...mkSelect("Hat", o.hat.map((v) => [v, partName(v)]), t.hat, set("hat"), "No hat"));
   for (const [k, list] of [["skin", o.skin], ["hairColour", o.hairColour], ["cloth", o.cloth]]) f.append(...mkSelect(TLABEL[k], list.map((v) => [v, v[0].toUpperCase() + v.slice(1)]), t[k], set(k)));
   MK.tOut = window.TBMakers.drawThreadling(T, A.townieSheet, t); mkPreview($("tPrev"), MK.tOut, 4);
+}
+// ---------- make a StoryWeaver ----------
+const WVM = { spec: null, built: null, raf: 0 };
+const WLABEL = { skin: "Skin", hair: "Hair", helmet: "Helmet", helmetCol: "Helmet colour", needleCol: "Needle colour", button: "Button", buttonCol: "Button colour", clothes: "Clothes", clothCol: "Clothes colour" };
+function weaverInit() {
+  const M = window.TBMakers; if (!A.acts || !A.get("game:weaver_blue")) { $("wvPrev").textContent = tr("The StoryWeaver didn't load."); return; }
+  WVM.spec = M.randomWeaver(Date.now() & 0xffffff); renderW();
+  $("wvRoll").onclick = () => { WVM.spec = M.randomWeaver((Math.random() * 1e9) | 0); renderW(); };
+  $("wvUse").onclick = () => { const id = keepWeaver(); if (id) addAsset(id, "player"); };
+  $("wvFriend").onclick = () => { const id = keepWeaver(); if (id) addAsset(id, "friend"); };
+}
+function swatches(label, names, colours, value, onpick) {
+  const row = document.createElement("div"); row.className = "swrow"; row.setAttribute("role", "radiogroup"); row.setAttribute("aria-label", tr(label));
+  for (const n of names) { const b = document.createElement("button"); b.type = "button"; b.title = tr(n); b.setAttribute("aria-label", tr(n)); b.setAttribute("role", "radio"); b.setAttribute("aria-checked", n === value ? "true" : "false");
+    b.style.background = "#" + colours[n]; if (n === value) b.className = "on"; b.onclick = () => onpick(n); row.appendChild(b); }
+  const lb = document.createElement("label"); lb.textContent = tr(label) + ": " + tr(value); return [lb, row];
+}
+function renderW() {
+  const M = window.TBMakers, o = M.weaverOptions(), w = WVM.spec, f = $("wvFields"), open = f.closest("details") && f.closest("details").open; f.innerHTML = "";
+  const set = (k) => (v) => { w[k] = v; renderW(); };
+  f.append(...swatches(WLABEL.skin, o.skin, Object.fromEntries(o.skin.map((n) => [n, o._skin[n][0]])), w.skin, set("skin")));
+  f.append(...swatches(WLABEL.hair, o.hair, o._hair, w.hair, set("hair")));
+  for (const k of ["helmet", "helmetCol", "needleCol", "button", "buttonCol", "clothes", "clothCol"]) f.append(...mkSelect(tr(WLABEL[k]), o[k].map((v) => [v, tr(v)]), w[k], set(k)));
+  WVM.built = M.buildWeaver(A.acts, A.actPages, w); weaverPreview();
+}
+// The preview plays the new StoryWeaver's idle, walk and repel in turn, as it will move in the game.
+function weaverPreview() {
+  const box = $("wvPrev"); let cv = box.querySelector("canvas"); if (!cv) { box.innerHTML = ""; cv = document.createElement("canvas"); cv.width = 220; cv.height = 196; box.appendChild(cv); }
+  cancelAnimationFrame(WVM.raf); const W = WVM.built; if (!W) return; const g = cv.getContext("2d"), k = 2, P = [cv.width / 2 - 4, cv.height - 60], t0 = performance.now(), order = ["idle", "walk", "attack"];
+  const tick = (now) => {
+    WVM.raf = requestAnimationFrame(tick); if (!cv.isConnected || !cv.offsetParent) return;
+    const t = Math.max(0, (now - t0) / 1000), stName = order[Math.floor(t / 2.4) % order.length], st = W.states[stName], len = st.d.reduce((a, b) => a + b, 0);
+    let u = (t % 2.4) % (len + (st.loop ? 0 : 0.6)), i = 0; while (i < st.d.length - 1 && u >= st.d[i]) { u -= st.d[i]; i++; }
+    const [fx, fy] = st.f[i]; g.clearRect(0, 0, cv.width, cv.height); g.imageSmoothingEnabled = false;
+    g.drawImage(W.page, fx, fy, st.w, st.h, Math.round(P[0] + (st.tx - 96) * k), Math.round(P[1] + (st.ty - 96) * k), st.w * k, st.h * k);
+  };
+  WVM.raf = requestAnimationFrame(tick);
+}
+// Keeps the StoryWeaver in the game (only its choices), with a name of its own, and gives back its id.
+function keepWeaver() {
+  const spec = { ...WVM.spec }, id = wvId(spec);
+  if (!A.get(id)) {
+    const used = new Set([...A.items.values()].filter((i) => i.src === "made").map((i) => nameKey(i.name))); let n = 1; while (used.has(nameKey(tr("Our StoryWeaver") + " " + n))) n++;
+    const name = tr("Our StoryWeaver") + " " + n; if (!registerWeaver(id, name, spec)) { toast(tr("The StoryWeaver didn't load.")); return null; }
+    P.imports[id] = { name, kind: "weaver", spec }; libTree = null; renderLibrary(); markDirty();
+  }
+  return id;
 }
 function renderH() {
   const M = window.TBMakers, H = M.houseParts(A), h = MK.h, mat = h.material, f = $("hFields"); f.innerHTML = "";
@@ -1233,7 +1281,24 @@ function renderH() {
   f.append(...mkSelect("Ivy", opts(H.ivy), h.ivy, set("ivy"), "None"));
   MK.hOut = M.drawHouse(A, h); mkPreview($("hPrev"), MK.hOut, 2);
 }
+// ---------- StoryWeavers made in Tools: the game's own StoryWeaver, recoloured, with every one of its actions ----------
+// Only the choices are kept in the game (P.imports[id].spec); the pictures are made again from them when it opens.
+const wvId = (spec) => { const j = JSON.stringify(spec); let h = 0; for (let i = 0; i < j.length; i++) h = (h * 31 + j.charCodeAt(i)) | 0; return "made:weaver_" + (h >>> 0).toString(36); };
+function registerWeaver(id, name, spec) {
+  const base = A.get("game:weaver_blue"); if (!A.acts || !A.actPages || !base || !base.act) return null;
+  const W = window.TBMakers.buildWeaver(A.acts, A.actPages, spec); if (!W) return null;
+  W.page.src = id; /* tells this sheet apart from the others when the game's pictures are packed */
+  const p = A.actPages.push(W.page) - 1, setId = id.replace(/^made:/, "made_");
+  A.acts.sets[setId] = { name, kind: W.kind, origin: W.origin, states: Object.fromEntries(Object.entries(W.states).map(([k, st]) => [k, { ...st, p }])) };
+  const st = A.acts.sets[setId].states.idle, [fx, fy] = st.f[0];
+  const it = { id, src: "made", madeKind: "weaver", key: id.slice(5), name, display: name, cat: "StoryWeavers", folder: ["Generated", "StoryWeavers"], structure: false, frames: 1,
+    img: W.page, x: fx, y: fy, w: st.w, h: st.h, ax: base.act.ax - st.tx, ay: base.act.ay - st.ty, act: { set: setId, rest: "idle", frame: 0, ax: base.act.ax, ay: base.act.ay }, spec };
+  const f = A.actFrames(it, "idle"), d = f.d.slice();
+  it.mo = { src: "a", f: f.f, w: f.w, h: f.h, ox: f.ox, oy: f.oy, d, total: d.reduce((x, y) => x + y, 0), ok: true, imgs: f.f.map(() => f.img) };
+  A.items.set(id, it); return it;
+}
 async function registerImport(id, name, url, m = {}) {
+  if (m.kind === "weaver") { if (!registerWeaver(id, name, m.spec)) throw new Error("no weaver"); return; }
   const img = new Image(); img.src = url; await img.decode();
   A.items.set(id, { id, src: "made", key: id.slice(id.indexOf(":") + 1), img, x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight, ax: m.ax != null ? m.ax : img.naturalWidth / 2, ay: m.ay != null ? m.ay : img.naturalHeight - 4, frames: 1, name, display: name, cat: m.kind === "upload" ? MY : m.kind === "house" ? "Houses" : "Threadlings", madeKind: m.kind, folder: m.kind === "upload" ? [MY] : ["Generated", m.kind === "house" ? "Houses" : "Threadlings"] });
 }
@@ -1301,7 +1366,7 @@ async function keepMade(kind) {
   try { A = await window.TBAssets.load(""); } catch (e) { $("loading").textContent = "Couldn't load the Threadbare art. Check the internet and reload the page."; console.error(e); return; }
   fillRegions();
   let saved = null; try { saved = JSON.parse(localStorage.getItem(STORE) || "null"); } catch (e) { }
-  if (saved && saved.terrain) { for (const [id, m] of Object.entries(saved.imports || {})) { try { await registerImport(id, m.name, m.url, m); } catch (e) { } } P = load(saved); fixSceneNames(); }
+  if (saved && saved.terrain) { for (const [id, m] of Object.entries(saved.imports || {})) { try { await registerImport(id, m.name, m.url, m); } catch (e) { } } /* StoryWeavers made in Tools are made again here */ P = load(saved); fixSceneNames(); }
   else P = blankProject();
   P._tc = null; $("loading").remove(); renderRoles(); renderLibrary(); syncHeader(); renderScenes(); fit(); refresh();
   if (!saved || !saved.team) welcome();

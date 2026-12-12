@@ -117,6 +117,12 @@ h3{font:600 16px Fredoka;margin:0;color:var(--teal-dk)}
 /* makers */
 .makers{overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:12px}
 .maker{background:#fff;border:2px solid var(--line);border-radius:12px;padding:10px}
+.mkprev.wvprev{height:200px;overflow:hidden}.wvprev canvas{image-rendering:pixelated;max-width:100%;max-height:100%}
+.mkrow.wide .btn{flex:1 1 auto;white-space:nowrap}
+.swrow{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 8px}
+.swrow button{width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #b9bfc7;padding:0;cursor:pointer}
+.swrow button.on{box-shadow:0 0 0 3px var(--teal)}
+.swrow button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 .mkprev{height:150px;border-radius:10px;background:repeating-conic-gradient(#f3eedb 0 25%,#fbf8ec 0 50%) 0 0/16px 16px;display:grid;place-items:center;margin:6px 0 8px}
 .mkprev canvas{image-rendering:pixelated}
 .gtrig .gopt{display:flex;gap:8px;align-items:center;font-weight:800;font-size:14.5px;margin:10px 0 2px;cursor:pointer}.gtrig .gopt input{width:18px;height:18px;accent-color:#217d94}
@@ -294,6 +300,10 @@ html[lang=es] .roles{grid-template-columns:repeat(3,1fr)} /* the Spanish role na
     </div></div>
     <div class="pane" id="pMake"><div class="makers">
       <section class="maker"><h3>Add a light</h3><div class="lkinds" id="lightAdd"></div><span class="hint" style="display:block;margin-top:6px">Drag its round handle to move it. Lights glow brightest at dusk and night (Time, in the Tiles tab).</span></section>
+      <section class="maker"><h3>Make a StoryWeaver</h3><div class="mkprev wvprev" id="wvPrev"></div>
+        <div class="mkrow"><button class="btn primary" id="wvRoll">Shuffle</button></div>
+        <div class="mkrow wide"><button class="btn" id="wvUse">Use as our player</button><button class="btn" id="wvFriend">Add as a friend</button></div>
+        <details class="more"><summary>Change each part</summary><div class="f" id="wvFields"></div></details></section>
       <section class="maker"><h3>Make a Threadling</h3><div class="mkprev" id="tPrev"></div>
         <div class="mkrow"><button class="btn primary" id="tRoll">Shuffle</button><button class="btn" id="tFacing">⇄ Turn</button></div>
         <div class="mkrow"><button class="btn" id="tAdd2">Add to scene</button></div>
@@ -398,8 +408,8 @@ html[lang=es] .roles{grid-template-columns:repeat(3,1fr)} /* the Spanish role na
   <div class="row"><button class="btn primary" id="hClose">Got it</button></div>
 </div></div>
 <div class="toast" id="toast"></div>
-<script src="config.js?v=20261212q"></script>
-<script src="i18n.js?v=20261212q"></script><script src="i18n_es.js?v=20261212q"></script>
-<script src="gen.js?v=20261212q"></script><script src="render.js?v=20261212q"></script><script src="export.js?v=20261212q"></script><script src="godot.js?v=20261212q"></script><script src="assets.js?v=20261212q"></script><script src="library.js?v=20261212q"></script><script src="makers.js?v=20261212q"></script><script src="play.js?v=20261212q"></script><script src="pack.js?v=20261212q"></script><script src="app.js?v=20261212q"></script><script src="admin.js?v=20261212q"></script><script src="tips.js?v=20261212q"></script><script src="views.js?v=20261212q"></script>
+<script src="config.js?v=20261212r"></script>
+<script src="i18n.js?v=20261212r"></script><script src="i18n_es.js?v=20261212r"></script>
+<script src="gen.js?v=20261212r"></script><script src="render.js?v=20261212r"></script><script src="export.js?v=20261212r"></script><script src="godot.js?v=20261212r"></script><script src="assets.js?v=20261212r"></script><script src="library.js?v=20261212r"></script><script src="makers.js?v=20261212r"></script><script src="play.js?v=20261212r"></script><script src="pack.js?v=20261212r"></script><script src="app.js?v=20261212r"></script><script src="admin.js?v=20261212r"></script><script src="tips.js?v=20261212r"></script><script src="views.js?v=20261212r"></script>
 </body>
 </html>
