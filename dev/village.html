@@ -57,6 +57,18 @@ main{padding:6px max(3vw,16px) 40px}
 .del{border:2px solid #e6e6e6;background:#fff;color:#8a90a0;border-radius:12px;width:44px;height:44px;display:grid;place-items:center;flex:none;padding:0}
 .del:hover{border-color:#bb455c;color:#bb455c}
 .del svg{width:20px;height:20px}
+.mini{border:2px solid #e6e6e6;background:#fff;color:#325a7a;border-radius:12px;width:44px;height:44px;display:grid;place-items:center;flex:none;padding:0}
+.mini:hover{border-color:#217d94;color:#217d94}.mini svg{width:20px;height:20px}
+.dlg{position:fixed;inset:0;background:rgba(30,42,54,.55);display:none;align-items:center;justify-content:center;z-index:60;padding:16px}.dlg.on{display:flex}
+.dlg .box{background:#fff;border-radius:16px;padding:20px 22px;width:min(460px,100%);box-shadow:0 10px 40px rgba(0,0,0,.3)}
+.dlg h2{font:600 24px Fredoka;margin:0 0 6px;color:#1e2a36;overflow-wrap:anywhere}.dlg p{margin:6px 0}
+.dlg .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px}
+.dlg button{border:2px solid #e6e6e6;background:#fff;color:#1e2a36;border-radius:12px;padding:8px 16px;font:600 17px Fredoka;min-height:44px}
+.dlg button.go{background:#217d94;border-color:#217d94;color:#fff}
+.shrow{display:flex;gap:8px;margin-top:10px}.shrow input{flex:1;min-width:0;border:2px solid #e6e6e6;border-radius:12px;padding:8px 10px;font:600 14px ui-monospace,Menlo,monospace;color:#325a7a}
+.ok-msg{color:#49815b;font-weight:800;min-height:22px;margin-top:6px}
+.qr{display:flex;justify-content:center;margin-top:6px;min-height:20px}.qr img{width:200px;height:200px;image-rendering:pixelated}
+.dlg .hint{font-size:14px;color:#5b6170;text-align:center}
 .play{position:absolute;inset:0 0 auto 0;aspect-ratio:1536/896;background:transparent;border:0;padding:0}
 .play span{position:absolute;right:10px;bottom:10px;background:rgba(18,59,71,.85);color:#fff;font:600 15px Fredoka;border-radius:10px;padding:5px 11px;opacity:0;transition:opacity .2s}
 .card:hover .play span,.play:focus-visible span{opacity:1}
@@ -179,7 +191,17 @@ body:not(.admin) .del,body:not(.admin) #fullRemove{display:none!important}
 </header>
 <div class="banner" id="banner"></div>
 <main><div id="grid"><div class="empty" id="empty">Waiting for the first game…<small>Teams press “Send to Gallery” and their game appears here.</small></div></div></main>
-<div id="full"><div id="fullbar"><div><b id="fullTitle" class="no-i18n"></b><small id="fullTeam" class="no-i18n"></small></div><span class="sp"></span><button id="fullRemove" class="rm">Remove</button><button id="fullBack">Back to the Village</button></div><canvas id="fullcv" tabindex="0"></canvas><div class="hint">Arrow keys or WASD to move · Shift to run · Space to talk or repel · X to grapple · Esc to go back</div></div>
+<div id="full"><div id="fullbar"><div><b id="fullTitle" class="no-i18n"></b><small id="fullTeam" class="no-i18n"></small></div><span class="sp"></span><button id="fullShare">Share</button><button id="fullRemix">Remix</button><button id="fullRemove" class="rm">Remove</button><button id="fullBack">Back to the Village</button></div><canvas id="fullcv" tabindex="0"></canvas><div class="hint">Arrow keys or WASD to move · Shift to run · Space to talk or repel · X to grapple · Esc to go back</div></div>
+<div id="mShare" class="dlg" role="dialog" aria-modal="true" aria-labelledby="shT"><div class="box">
+  <h2 id="shT" class="no-i18n">Share this game</h2>
+  <p>Anyone with this link can play the game.</p>
+  <div class="shrow"><input id="shLink" type="text" readonly aria-label="Link to the game"><button id="shCopy" class="go">Copy link</button></div>
+  <div class="ok-msg" id="shMsg" role="status"></div>
+  <div class="qr" id="shQR"></div><p class="hint">Scan it with a phone to play there.</p>
+  <div class="row"><button id="shSave">Save the game</button><button id="shDone" class="go">Done</button></div>
+  <p class="hint">Save the game keeps it as one file that plays in any browser, even without the internet.</p>
+</div></div>
+<div id="mNote" class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="noteMsg"><div class="box"><p id="noteMsg"></p><div class="row"><button id="noteOk" class="go">OK</button></div></div></div>
 <div id="mDel" role="dialog" aria-modal="true" aria-labelledby="mDelT"><div class="box">
   <h2 id="mDelT">Remove this game?</h2>
   <p id="mDelWhat"></p>
@@ -231,10 +253,10 @@ body:not(.admin) .del,body:not(.admin) #fullRemove{display:none!important}
   <div id="revList"></div><div id="revEmpty">Nothing waiting. Games whose words are on the check list show up here.</div>
   <div class="foot"><button class="close" id="revClose">Close</button></div>
 </div></div>
-<script src="config.js?v=20261212v"></script>
-<script src="dev/dev.js?v=20261212v"></script>
-<script src="i18n.js?v=20261212v"></script>
-<script src="play.js?v=20261212v"></script>
-<script src="village.js?v=20261212v"></script><script src="views.js?v=20261212v"></script><script src="tips.js?v=20261212v"></script>
+<script src="config.js?v=20261212w"></script>
+<script src="dev/dev.js?v=20261212w"></script>
+<script src="i18n.js?v=20261212w"></script>
+<script src="play.js?v=20261212w"></script>
+<script src="village.js?v=20261212w"></script><script src="views.js?v=20261212w"></script><script src="tips.js?v=20261212w"></script>
 </body>
 </html>
