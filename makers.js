@@ -149,9 +149,8 @@
   const WV = {
     base: "weaver_blue",
     tones: { d4edc2: ["A", 0], "9cbeaa": ["A", 1], "688c8a": ["A", 2], "63c9c9": ["B", 0], "4697ac": ["B", 1], "485884": ["B", 2], "947f70": ["H", 0], efe1ab: ["S", 0], c8a876: ["S", 1], "161c2e": ["L", 0] },
-    helmets: ["Dimpled", "Smooth", "Studded", "Ribboned", "Striped"],
+    helmets: ["Dimpled", "Smooth", "Studded"], /* styles that only change the thimble's own dimples (drawn-on bands and stripes read as glitches) */
     buttons: ["Four holes", "Two holes", "No holes", "Stitched"],
-    clothes: ["Plain", "Striped", "Spotted"],
     metal: { /* light, mid, dark */
       Sage: ["d4edc2", "9cbeaa", "688c8a"], Mint: ["c3eca6", "7dbe98", "5b8d8b"], Rose: ["f2b5b5", "cf717d", "92587b"], Copper: ["e9d5a6", "cf9c71", "92776d"],
       Brass: ["f7f7ae", "d7bb7a", "aa8669"], Silver: ["eef1f4", "b9c2cc", "7c8794"], Gold: ["fff2a8", "f0c84a", "b08a2e"], Iron: ["9aa3ad", "5f6873", "3c434d"],
@@ -168,11 +167,11 @@
   const hx = (h) => [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
   function weaverOptions() {
     return { helmet: WV.helmets, helmetCol: Object.keys(WV.metal), needleCol: Object.keys(WV.metal), button: WV.buttons, buttonCol: Object.keys(WV.cloth),
-      clothes: WV.clothes, clothCol: Object.keys(WV.cloth), hair: Object.keys(WV.hair), skin: Object.keys(WV.skin), _hair: WV.hair, _skin: WV.skin };
+      clothCol: Object.keys(WV.cloth), hair: Object.keys(WV.hair), skin: Object.keys(WV.skin), _hair: WV.hair, _skin: WV.skin };
   }
   function randomWeaver(seed, keep = {}) {
     const r = mkRng(seed), o = weaverOptions(), pick = (k) => keep[k] != null ? keep[k] : rnd(r, o[k]);
-    const w = { helmet: pick("helmet"), helmetCol: pick("helmetCol"), button: pick("button"), buttonCol: pick("buttonCol"), clothes: pick("clothes"), clothCol: pick("clothCol"), hair: pick("hair"), skin: pick("skin") };
+    const w = { helmet: pick("helmet"), helmetCol: pick("helmetCol"), button: pick("button"), buttonCol: pick("buttonCol"), clothCol: pick("clothCol"), hair: pick("hair"), skin: pick("skin") };
     w.needleCol = keep.needleCol != null ? keep.needleCol : r() < 0.6 ? w.helmetCol : rnd(r, o.needleCol); /* most match their helmet */
     return w;
   }
@@ -228,19 +227,11 @@
       // helmet styles
       const hs = spec.helmet;
       if (hs === "Smooth" || hs === "Studded") for (const dot of dots.helmet) for (const j of dot) col[j] = hs === "Smooth" ? hel[1] : hel[0];
-      if (helmetBox && (hs === "Ribboned" || hs === "Striped")) { const top = helmetBox.y0, hh = helmetBox.y1 - top + 1, b0 = top + Math.round(hh * 0.62);
-        for (const i of helmetBox.px) { const y = (i / w) | 0; /* on the thimble itself, not the swoosh */
-          if (hs === "Ribboned" && y >= b0 && y <= b0 + 2) col[i] = btn[y === b0 ? 0 : 1];
-          if (hs === "Striped" && (y - top) % 5 === 2 && tone[i] !== 0) col[i] = hel[2]; } }
       // button styles
       const bs = spec.button, holes = dots.button.slice().sort((p, q) => Math.min(...p.map((j) => (j / w) | 0)) - Math.min(...q.map((j) => (j / w) | 0)));
       const fill = bs === "No holes" ? holes : bs === "Two holes" ? holes.slice(2) : [];
       for (const dot of fill) for (const j of dot) col[j] = btn[2];
       if (bs === "Stitched") for (const dot of holes) for (const j of dot) col[j] = ndl[0];
-      // clothes patterns, measured from the top of each piece so the pattern moves with them
-      if (spec.clothes === "Striped" || spec.clothes === "Spotted") { const B2 = comps("B").filter((c) => c.px.length && part[c.px[0]] === "clothes");
-        for (const c of B2) for (const j of c.px) { if (tone[j] !== 1) continue; const x = j % w - c.x0, y = ((j / w) | 0) - c.y0;
-          if (spec.clothes === "Striped" && y % 4 === 3) col[j] = clo[2]; if (spec.clothes === "Spotted" && (x * 3 + y * 5) % 11 === 0) col[j] = clo[0]; } }
     }
     for (let i = 0; i < n; i++) { const c = col[i]; if (!c) continue; d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2]; }
   }

@@ -1224,7 +1224,7 @@ function renderT() {
 }
 // ---------- make a StoryWeaver ----------
 const WVM = { spec: null, built: null, raf: 0 };
-const WLABEL = { skin: "Skin", hair: "Hair", helmet: "Helmet", helmetCol: "Helmet colour", needleCol: "Needle colour", button: "Button", buttonCol: "Button colour", clothes: "Clothes", clothCol: "Clothes colour" };
+const WLABEL = { skin: "Skin", hair: "Hair", helmet: "Helmet", helmetCol: "Helmet colour", needleCol: "Needle colour", button: "Button", buttonCol: "Button colour", clothCol: "Clothes colour" };
 function weaverInit() {
   const M = window.TBMakers; if (!A.acts || !A.get("game:weaver_blue")) { $("wvPrev").textContent = tr("The StoryWeaver didn't load."); return; }
   WVM.spec = M.randomWeaver(Date.now() & 0xffffff); renderW();
@@ -1243,7 +1243,7 @@ function renderW() {
   const set = (k) => (v) => { w[k] = v; renderW(); };
   f.append(...swatches(WLABEL.skin, o.skin, Object.fromEntries(o.skin.map((n) => [n, o._skin[n][0]])), w.skin, set("skin")));
   f.append(...swatches(WLABEL.hair, o.hair, o._hair, w.hair, set("hair")));
-  for (const k of ["helmet", "helmetCol", "needleCol", "button", "buttonCol", "clothes", "clothCol"]) f.append(...mkSelect(tr(WLABEL[k]), o[k].map((v) => [v, tr(v)]), w[k], set(k)));
+  for (const k of ["helmet", "helmetCol", "needleCol", "button", "buttonCol", "clothCol"]) f.append(...mkSelect(tr(WLABEL[k]), o[k].map((v) => [v, tr(v)]), w[k], set(k)));
   WVM.built = M.buildWeaver(A.acts, A.actPages, w); weaverPreview();
 }
 // The preview plays the new StoryWeaver's idle, walk and repel in turn, as it will move in the game.
