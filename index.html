@@ -45,6 +45,20 @@ header .ico:hover{background:var(--sw-butter)}header .ico:disabled{opacity:.4}
 #bSend{background:var(--sw-blue-dk);border:0;color:#fff;font:600 17px Fredoka;border-radius:12px;padding:0 18px;height:44px;box-shadow:0 3px 0 #1e2a36}
 #bSend:hover{filter:brightness(1.08)}
 #saveState{font-size:12px;opacity:.85;white-space:nowrap}
+header .adm{height:42px;padding:0 12px;border-radius:10px;border:2px solid var(--line);background:#fff;color:var(--ink);font:600 15px Fredoka}
+header .adm:hover{background:var(--sw-butter)}header .adm.on{background:#bb455c;border-color:#bb455c;color:#fff}
+.adminbox{border-top:6px solid #bb455c;width:min(520px,96vw)}
+.adminbox label{display:block;font-weight:800;margin-bottom:6px}
+.adminbox input{width:100%;border:2px solid var(--line);border-radius:12px;padding:10px 12px;font:700 17px Nunito}
+.adminbox .err{color:#bb455c;font-weight:800;min-height:22px;margin-top:6px}
+.adminbox .row{display:flex;gap:8px;justify-content:flex-end}
+.adminbox .tools{display:grid;gap:10px}
+.adminbox .tool{display:block;width:100%;text-align:left;border:2px solid var(--line);background:#fff;color:var(--ink);border-radius:14px;padding:12px 14px;min-height:44px}
+.adminbox .tool:hover{border-color:var(--teal)}
+.adminbox .tool b{display:block;font:600 18px Fredoka}
+.adminbox .tool small{display:block;color:#5b6170;font-weight:700;font-size:14px;margin-top:2px}
+.adminbox .tool.dev{border-color:#bf7ef1;background:#f9f4fe}.adminbox .tool.dev b{color:#653e6e}
+.adminbox .tool.dev.in{border-color:var(--teal);background:#fff}.adminbox .tool.dev.in b{color:var(--teal)}
 .weave{display:grid;grid-template-columns:repeat(5,1fr);height:4px}
 #app{display:grid;grid-template-columns:300px minmax(0,1fr) 310px;height:calc(100% - 62px)}
 .panel{background:var(--paper);display:flex;flex-direction:column;min-height:0}
@@ -249,6 +263,7 @@ html[lang=es] .roles{grid-template-columns:repeat(3,1fr)} /* the Spanish role na
   <button id="bPlay" title="Play your game (P)">▶ Play</button>
   <button id="bSend" title="Send your game to the village">Send<span class="long"> to Gallery</span></button>
   <span class="langsw" data-lang-toggle></span>
+  <button id="bAdmin" class="adm" title="Facilitator settings (needs the admin PIN)">Admin</button>
   <button class="ico" id="bMenu" title="More" aria-label="More">⋯</button>
 </header>
 <div class="weave" aria-hidden="true"><span style="background:var(--sw-blue)"></span><span style="background:var(--sw-green)"></span><span style="background:var(--sw-purple)"></span><span style="background:var(--sw-red)"></span><span style="background:var(--sw-yellow)"></span></div>
@@ -346,6 +361,23 @@ html[lang=es] .roles{grid-template-columns:repeat(3,1fr)} /* the Spanish role na
   <p id="sendClash" class="clash" hidden></p>
   <div class="row" id="sendRow"><button class="btn" id="sCancel">Keep building</button><button class="btn primary big" id="sGo">Send it!</button></div>
 </div></div>
+<div class="modal" id="mAdmin" role="dialog" aria-modal="true" aria-labelledby="mAdminT"><div class="box adminbox">
+  <h2 id="mAdminT">Admin</h2>
+  <div id="admLock">
+    <p>Type the admin PIN to see the facilitator settings.</p>
+    <label for="admPin">Admin PIN</label>
+    <input id="admPin" type="password" autocomplete="off" inputmode="numeric">
+    <div class="err" id="admErr" role="alert"></div>
+    <div class="row"><button class="btn" id="admCancel">Cancel</button><button class="btn primary" id="admGo">Unlock</button></div>
+  </div>
+  <div id="admTools" hidden>
+    <p>Facilitator settings. Learners never see these.</p>
+    <div class="tools">
+      <button id="admDev" class="tool dev" hidden><b>Open Dev mode</b><small>A copy of StoryStitcher for trying out new mechanics, tile sets and kits. Its games go to its own Village.</small></button>
+    </div>
+    <div class="row"><button class="btn" id="admOff">Lock admin</button><button class="btn primary" id="admClose">Done</button></div>
+  </div>
+</div></div>
 <div class="modal" id="mConfirm"><div class="box">
   <h2 id="cTitle">Start a new game?</h2><p id="cText">This clears the game on this computer so the next team can start fresh. Send or download it first if you want to keep it.</p>
   <div class="row"><button class="btn" id="cNo">Cancel</button><button class="btn primary" id="cYes" style="background:var(--rasp);border-color:var(--rasp)">Yes, clear it</button></div>
@@ -365,8 +397,8 @@ html[lang=es] .roles{grid-template-columns:repeat(3,1fr)} /* the Spanish role na
   <div class="row"><button class="btn primary" id="hClose">Got it</button></div>
 </div></div>
 <div class="toast" id="toast"></div>
-<script src="config.js?v=20261212n"></script>
-<script src="i18n.js?v=20261212n"></script><script src="i18n_es.js?v=20261212n"></script>
-<script src="gen.js?v=20261212n"></script><script src="render.js?v=20261212n"></script><script src="export.js?v=20261212n"></script><script src="godot.js?v=20261212n"></script><script src="assets.js?v=20261212n"></script><script src="library.js?v=20261212n"></script><script src="makers.js?v=20261212n"></script><script src="play.js?v=20261212n"></script><script src="pack.js?v=20261212n"></script><script src="app.js?v=20261212n"></script><script src="tips.js?v=20261212n"></script><script src="views.js?v=20261212n"></script>
+<script src="config.js?v=20261212o"></script>
+<script src="i18n.js?v=20261212o"></script><script src="i18n_es.js?v=20261212o"></script>
+<script src="gen.js?v=20261212o"></script><script src="render.js?v=20261212o"></script><script src="export.js?v=20261212o"></script><script src="godot.js?v=20261212o"></script><script src="assets.js?v=20261212o"></script><script src="library.js?v=20261212o"></script><script src="makers.js?v=20261212o"></script><script src="play.js?v=20261212o"></script><script src="pack.js?v=20261212o"></script><script src="app.js?v=20261212o"></script><script src="admin.js?v=20261212o"></script><script src="tips.js?v=20261212o"></script><script src="views.js?v=20261212o"></script>
 </body>
 </html>

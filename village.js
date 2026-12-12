@@ -366,19 +366,6 @@
   $("fullBack").onclick = closeFull;
   $("fullRemove").onclick = () => { if (fullG) askRemove(fullG); };
   addEventListener("keydown", (e) => { if (e.key === "Escape") { if ($("mRen").classList.contains("on")) closeRename(); else if ($("mAdmin").classList.contains("on")) closeAdmin(); else if ($("mWs").classList.contains("on")) closeWs(); else if ($("mDel").classList.contains("on")) closeRemove(); else if (full) closeFull(); else $("mRev").classList.remove("on"); } });
-  // ---------- the Lab switch (Admin menu): between the real Village and the Lab's, keeping admin view on ----------
-  (function labSwitch() {
-    const b = $("bLab"), L = window.TBLab, inLab = !!(L && L.on); if (!b) return;
-    if (inLab && !document.querySelector("base")) return; /* a lab with no real Village beside it (the lab artifact) */
-    const there = inLab ? "village.html" : "lab/village.html"; /* in the Lab, pages load from the main folder */
-    const show = () => { b.hidden = false; b.querySelector("b").textContent = tr(inLab ? "Leave the Lab" : "Open the Lab");
-      b.querySelector("small").textContent = tr(inLab ? "Back to the real Village, the one learners see." : "Go to the Lab, the copy for trying out new things. Its games stay in its own Village."); };
-    if (inLab) show(); else fetch(there, { method: "HEAD", cache: "no-store" }).then((r) => { if (r.ok) show(); }).catch(() => { });
-    b.onclick = () => {
-      try { if (pinMem) { if (inLab) { L.real.set(sessionStorage, "tbv_pin", pinMem); L.real.set(sessionStorage, "tbv_admin", "1"); } else { sessionStorage.setItem("lab:tbv_pin", pinMem); sessionStorage.setItem("lab:tbv_admin", "1"); } } } catch (e) { }
-      location.href = there;
-    };
-  })();
   // ---------- admin view: the facilitator tools, behind the PIN ----------
   let admin = false; try { admin = sessionStorage.getItem("tbv_admin") === "1" && !!pinMem; } catch (e) { }
   function setAdmin(on) {
