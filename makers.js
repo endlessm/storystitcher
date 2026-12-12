@@ -181,6 +181,11 @@
     const unravel = state === "defeat", swing = state === "attack";
     const n = w * h, fam = new Array(n), tone = new Int8Array(n);
     for (let i = 0; i < n; i++) { if (d[i * 4 + 3] < 8) continue; const k = ((d[i * 4] << 16) | (d[i * 4 + 1] << 8) | d[i * 4 + 2]).toString(16).padStart(6, "0"), t = WV.tones[k]; if (t) { fam[i] = t[0]; tone[i] = t[1]; } }
+    // The skin's shade colour is also the light in the two locks of hair beside the face: patches of it touching the hair (and not the face) are hair
+    { const seen = new Uint8Array(n); for (let i = 0; i < n; i++) { if (fam[i] !== "S" || tone[i] !== 1 || seen[i]) continue; const px = [], st = [i]; let hairN = 0, faceN = 0; seen[i] = 1;
+        while (st.length) { const j = st.pop(), x = j % w, y = (j / w) | 0; px.push(j);
+          for (const q of [x > 0 ? j - 1 : -1, x < w - 1 ? j + 1 : -1, y > 0 ? j - w : -1, y < h - 1 ? j + w : -1]) { if (q < 0) continue; if (fam[q] === "S" && tone[q] === 1) { if (!seen[q]) { seen[q] = 1; st.push(q); } } else if (fam[q] === "H") hairN++; else if (fam[q] === "S") faceN++; } }
+        if (hairN > 0 && faceN === 0) for (const j of px) { fam[j] = "H"; tone[j] = 1; } } }
     // parts of a family, joined edge to edge (outlines keep them apart)
     const comps = (F) => { const lab = new Int32Array(n).fill(-1), out = []; for (let i = 0; i < n; i++) { if (fam[i] !== F || lab[i] >= 0) continue; const c = { px: [], x0: w, y0: h, x1: 0, y1: 0, hi: false }, st = [i]; lab[i] = out.length;
         while (st.length) { const j = st.pop(), x = j % w, y = (j / w) | 0; c.px.push(j); if (x < c.x0) c.x0 = x; if (x > c.x1) c.x1 = x; if (y < c.y0) c.y0 = y; if (y > c.y1) c.y1 = y; if (tone[j] === 0) c.hi = true;
@@ -214,9 +219,9 @@
       if (ok && around.size === 1) { const p = [...around][0]; if (p === "helmet" || p === "button") dots[p].push(dot); } } }
     const M = WV.metal, C = WV.cloth, ramp = (set, name, fb) => (set[name] || set[fb]).map(hx);
     const hel = ramp(M, spec.helmetCol, "Sage"), ndl = ramp(M, spec.needleCol || spec.helmetCol, "Sage"), btn = ramp(C, spec.buttonCol, "Blue"), clo = ramp(C, spec.clothCol, "Blue");
-    const hair = hx(WV.hair[spec.hair] || WV.hair.Brown), skin = (WV.skin[spec.skin] || WV.skin.Ivory).map(hx);
+    const hairMain = hx(WV.hair[spec.hair] || WV.hair.Brown), hair = [hairMain, spec.hair === "Brown" || !WV.hair[spec.hair] ? hx("c8a876") : hairMain.map((v) => Math.round(v + (255 - v) * 0.38))], skin = (WV.skin[spec.skin] || WV.skin.Ivory).map(hx); /* hair: its colour and a lighter one for the locks */
     const out = (i) => { const f = fam[i]; if (!f || f === "L") return null; const t = tone[i];
-      if (f === "H") return hair; if (f === "S") return skin[t];
+      if (f === "H") return hair[t]; if (f === "S") return skin[t];
       const p = part[i]; return p === "needle" ? ndl[t] : p === "button" ? btn[t] : p === "clothes" ? clo[t] : hel[t]; };
     const col = new Array(n); for (let i = 0; i < n; i++) col[i] = out(i);
     if (!unravel) {
