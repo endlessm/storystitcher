@@ -25,7 +25,8 @@
     return f(input, init);
   };
 
-  window.TBLab = { on: true, village: document.querySelector("base") ? "lab/village.html" : "village.html" };
+  window.TBLab = { on: true, village: document.querySelector("base") ? "lab/village.html" : "village.html",
+    real: { set: (store, k, v) => set.call(store, k, v), del: (store, k) => del.call(store, k) } }; /* the real app's saved things, e.g. to carry admin view out of the Lab */
 
   const badge = () => {
     if (document.querySelector(".lab-badge")) return;
