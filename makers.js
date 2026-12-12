@@ -151,14 +151,12 @@
     tones: { d4edc2: ["A", 0], "9cbeaa": ["A", 1], "688c8a": ["A", 2], "63c9c9": ["B", 0], "4697ac": ["B", 1], "485884": ["B", 2], "947f70": ["H", 0], efe1ab: ["S", 0], c8a876: ["S", 1], "161c2e": ["L", 0] },
     helmets: ["Dimpled", "Smooth", "Studded"], /* styles that only change the thimble's own dimples (drawn-on bands and stripes read as glitches) */
     buttons: ["Four holes", "Two holes", "No holes", "Stitched"],
-    metal: { /* light, mid, dark */
-      Sage: ["d4edc2", "9cbeaa", "688c8a"], Mint: ["c3eca6", "7dbe98", "5b8d8b"], Rose: ["f2b5b5", "cf717d", "92587b"], Copper: ["e9d5a6", "cf9c71", "92776d"],
-      Brass: ["f7f7ae", "d7bb7a", "aa8669"], Silver: ["eef1f4", "b9c2cc", "7c8794"], Gold: ["fff2a8", "f0c84a", "b08a2e"], Iron: ["9aa3ad", "5f6873", "3c434d"],
-      Porcelain: ["ffffff", "dfe8f0", "a9b9c9"], Lilac: ["e9dcfb", "bfa6ea", "8a71bf"], Bronze: ["e8b98a", "b9834e", "7f5631"], Coral: ["ffd0c2", "f2917a", "b85f4f"], Ink: ["6c7aa0", "3e4a6e", "262f4a"] },
-    cloth: { /* light, main, dark */
-      Blue: ["63c9c9", "4697ac", "485884"], Green: ["87d979", "43b566", "3f7f73"], Purple: ["ce8ce8", "846ec1", "4f5483"], Red: ["f5b18f", "e76161", "924159"],
-      Yellow: ["fffbd8", "e5d550", "a5895d"], Teal: ["7fd6cd", "35a097", "2a6f78"], Orange: ["ffd08a", "f0963a", "a85a2a"], Pink: ["ffc7dd", "e979a8", "a24a7a"],
-      Brown: ["d9b08c", "a0714f", "6b4a35"], Grey: ["e4e7ea", "a7aeb6", "6b737d"], Black: ["6a6f7c", "3a3f4b", "262a33"], White: ["ffffff", "e9edf0", "b5bec8"], Navy: ["7f9be0", "3f5aa8", "28376e"] },
+    /* Helmet (and needle), button and clothes come in the five StoryWeaver colours only, exactly as the game's own five are coloured */
+    metal: { /* the thimble and needle of each: light, mid, dark */
+      Blue: ["d4edc2", "9cbeaa", "688c8a"], Green: ["c3eca6", "7dbe98", "5b8d8b"], Purple: ["f2b5b5", "cf717d", "92587b"], Red: ["e9d5a6", "cf9c71", "92776d"], Yellow: ["f7f7ae", "d7bb7a", "aa8669"] },
+    oldMetal: { Sage: "Blue", Mint: "Green", Rose: "Purple", Copper: "Red", Brass: "Yellow" }, /* names used before */
+    cloth: { /* the button and clothes of each: light, main, dark */
+      Blue: ["63c9c9", "4697ac", "485884"], Green: ["87d979", "43b566", "3f7f73"], Purple: ["ce8ce8", "846ec1", "4f5483"], Red: ["f5b18f", "e76161", "924159"], Yellow: ["fffbd8", "e5d550", "a5895d"] },
     hair: { Brown: "947f70", "Dark brown": "5e4636", Black: "2f2a33", Auburn: "a0522d", Ginger: "d0703a", Blonde: "e3c16f", Platinum: "efe6c8", Grey: "9a9a9a", White: "f2f2f2", Blue: "4a7cc2", Pink: "e58bb4", Green: "5fae6e", Purple: "8e6ac8" },
     skin: { /* light, shade: from very light to very deep */
       Porcelain: ["f6e3d3", "d8b49a"], Ivory: ["efe1ab", "c8a876"], Peach: ["f3cfae", "d6a37f"], Sand: ["e8c095", "c49468"], Honey: ["d9a86f", "b07f4c"],
@@ -217,7 +215,8 @@
         for (const q of [x > 0 ? j - 1 : -1, x < w - 1 ? j + 1 : -1, y > 0 ? j - w : -1, y < h - 1 ? j + w : -1]) { if (q < 0) { ok = false; continue; } if (fam[q] === "L") { if (!seen[q]) { seen[q] = 1; st.push(q); } } else around.add(part[q] || fam[q] || "none"); } }
       if (ok && around.size === 1) { const p = [...around][0]; if (p === "helmet" || p === "button") dots[p].push(dot); } } }
     const M = WV.metal, C = WV.cloth, ramp = (set, name, fb) => (set[name] || set[fb]).map(hx);
-    const hel = ramp(M, spec.helmetCol, "Sage"), ndl = ramp(M, spec.needleCol || spec.helmetCol, "Sage"), btn = ramp(C, spec.buttonCol, "Blue"), clo = ramp(C, spec.clothCol, "Blue");
+    const metal = (n) => WV.oldMetal[n] || n; /* colours no longer offered fall back to Blue */
+    const hel = ramp(M, metal(spec.helmetCol), "Blue"), ndl = ramp(M, metal(spec.needleCol || spec.helmetCol), "Blue"), btn = ramp(C, spec.buttonCol, "Blue"), clo = ramp(C, spec.clothCol, "Blue");
     const hairMain = hx(WV.hair[spec.hair] || WV.hair.Brown), hair = [hairMain, spec.hair === "Brown" || !WV.hair[spec.hair] ? hx("c8a876") : hairMain.map((v) => Math.round(v + (255 - v) * 0.38))], skin = (WV.skin[spec.skin] || WV.skin.Ivory).map(hx); /* hair: its colour and a lighter one for the locks */
     const out = (i) => { const f = fam[i]; if (!f || f === "L") return null; const t = tone[i];
       if (f === "H") return hair[t]; if (f === "S") return skin[t];
