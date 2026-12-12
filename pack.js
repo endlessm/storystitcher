@@ -130,7 +130,7 @@
           if (l.fin === true) { s.fin = 1; if (l.goTo) { const t = l.goTo === "win" ? -1 : ix(l.goTo); if (t != null && t !== si) s.to = t; } }
           s._show = (l.show || []).slice(); s._hide = (l.hide || []).slice();
         }
-        if (role === "player") s.speed = l.speed || "normal";
+        if (role === "player") { s.speed = l.speed || "normal"; if (l.swim && global.TB_CONFIG && global.TB_CONFIG.dev) s.swim = 1; } /* the swim mechanic: Dev mode only for now */
         if (role === "goal") { /* what reaching it does: finish the scene (or not), a message, pieces that appear or disappear */
           if (l.fin === false) s.fin = 0; if (l.msg) s.msg = String(l.msg).slice(0, 200);
           if (l.fin !== false && l.goTo) { const t = l.goTo === "win" ? -1 : ix(l.goTo); if (t != null && t !== si) s.to = t; }

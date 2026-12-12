@@ -673,7 +673,8 @@ function renderInspector() {
   const a = A.get(l.asset), role = roleOf(l), R0 = ROLE[role];
   let html = `<div class="ihead"><canvas id="iThumb" width="56" height="56"></canvas><div><b>${esc(pretty(a || {}))}</b><span class="pill" style="background:${R0.col};color:${inkOn(R0.col)}">${esc(R0.name)}</span></div></div>
     ${movesDisplay(a, l, role)}<div class="q"><label>What is it in your game?</label><div class="rolepick" id="iRole">${ROLE_ORDER.map((k) => `<button data-v="${k}" class="${k === role ? "on" : ""}" style="--c:${ROLE[k].col};--ct:${inkOn(ROLE[k].col)}">${ROLE[k].name}</button>`).join("")}</div><span class="hint">${esc(R0.hint)}</span></div>`;
-  if (role === "player") html += `<div class="q"><label>How fast?</label>${seg("iSpeed", [["slow", "Slow"], ["normal", "Normal"], ["fast", "Fast"]], l.speed || "normal")}</div>` + abilitiesHTML();
+  if (role === "player") html += `<div class="q"><label>How fast?</label>${seg("iSpeed", [["slow", "Slow"], ["normal", "Normal"], ["fast", "Fast"]], l.speed || "normal")}</div>` +
+    (window.TB_CONFIG && window.TB_CONFIG.dev ? `<div class="q devq"><label><input type="checkbox" id="iSwim" ${l.swim ? "checked" : ""}> Can swim</label><span class="hint">Swim mechanic (Dev mode). The player can go into water, where they float, bob and move more slowly.</span></div>` : "") + abilitiesHTML();
   if (role === "powerup") html += powerupHTML(l);
   if (role === "friend") html += friendHTML(l);
   if (role === "enemy") {
@@ -710,6 +711,7 @@ function renderInspector() {
   const tc = $("iThumb").getContext("2d"); tc.drawImage(thumb(a, 56), 0, 0);
   for (const b of $("iRole").children) b.onclick = () => setRole(l, b.dataset.v);
   bindSeg("iSpeed", (v) => { snap(); l.speed = v; refresh(); });
+  if ($("iSwim")) $("iSwim").onchange = (e) => { snap(); if (e.target.checked) l.swim = true; else delete l.swim; refresh(); markDirty(); };
   const beh = (v) => { snap(); l.beh = v; if (v !== "patrol") setRouteMode(false); refresh(); if (v === "patrol" && !(l.path && l.path.length)) setRouteMode(true, "path"); };
   bindSeg("iBeh", beh); bindSeg("iBeh2", beh);
   if ($("iSay")) { $("iSay").onfocus = () => snap(); $("iSay").oninput = (e) => { l.say = e.target.value; redraw(); markDirty(); }; }

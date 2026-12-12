@@ -51,7 +51,9 @@
     const solidOf = (s) => { const fw = s.foot ? s.foot[0] : 40, fh = s.foot ? s.foot[1] : 24; return { s, x0: s.x - fw / 2, y0: s.y - fh, x1: s.x + fw / 2, y1: s.y + 2 }; };
     const solidsOf = (sprites) => sprites.filter((s) => s.role === "scenery" && s.solid && !s.away).map(solidOf);
     let solids = [];
-    const blockedAt = (x, y) => { const c = cellAt(x, y); if (friendIn(x, y)) return true; return c === 1 || (c === 2 && G.vw === 0) || solids.some((b) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1); }; /* the Void blocks like water, unless the scene says it unweaves (vw 1; games made before have none and unweave) */
+    // The swim mechanic (Dev mode for now): a player that can swim goes into water; nothing else does.
+    const waterAt = (x, y) => { const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL); if (cx < 0 || cy < 0 || cx >= G.cols || cy >= G.rows) return false; const i = cy * G.cols + cx; return !!G.kind && G.kind[i] === "w" && +G.cells[i] === 1; };
+    const blockedAt = (x, y) => { let c = cellAt(x, y); if (c === 1 && mover && mover.swim && waterAt(x, y)) c = 0; if (friendIn(x, y)) return true; return c === 1 || (c === 2 && G.vw === 0) || solids.some((b) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1); }; /* the Void blocks like water, unless the scene says it unweaves (vw 1; games made before have none and unweave) */
     const FOOT = 14;
     const blocked = (x, y) => blockedAt(x - FOOT, y) || blockedAt(x + FOOT, y) || blockedAt(x, y - 6) || blockedAt(x, y + 2) || blockedAt(x - FOOT, y - 6) || blockedAt(x + FOOT, y - 6);
     // ---------- the cast ----------
@@ -273,7 +275,7 @@
       const v = Math.min(d, PULL * dt); tg.x += dx / d * v; tg.y += dy / d * v; return false;
     }
     function endPull() { hook = null; landSafely(); return false; }
-    function landSafely() { if (player && (blocked(player.x, player.y) || cellAt(player.x, player.y) === 2 && G.vw === 0)) { [player.x, player.y] = clearSpot(player.x, player.y); } } /* never left standing in water or a wall */
+    function landSafely() { if (!player) return; mover = player; const bad = blocked(player.x, player.y); mover = null; if (bad || cellAt(player.x, player.y) === 2 && G.vw === 0) { [player.x, player.y] = clearSpot(player.x, player.y); } } /* never left standing in water (unless they swim) or a wall */
     function drawHook() {
       if (!player || !abil.grapple) return;
       const pts = hookPoints();
@@ -400,6 +402,13 @@
       if (Math.abs(dx) > 1) s.flip = dx < 0 ? !s.f0faceLeft : s.f0faceLeft; s.moving = moved; return !moved;
     }
     const SPEED = { slow: 0.65, normal: 1, fast: 1.45 };
+    // Swimming: in water the player sinks to about a third of their height (a splash going in and coming out), bobs and rocks, and moves at a little over half speed
+    const SWIM = 0.55;
+    function swimTick(dt) {
+      const w = waterAt(player.x, player.y - 4) && waterAt(player.x, player.y + 1);
+      if (w !== !!player.wet && player.sub != null) for (let k = 0; k < 14; k++) sparks.push({ x: player.x + (R() - 0.5) * 30, y: player.y - 4, vx: (R() - 0.5) * 160, vy: -R() * 200 - 60, life: 0.35 + R() * 0.3, c: k % 2 ? "#e8f8ff" : "#9fd6e8" });
+      player.wet = w; player.sub = Math.max(0, Math.min(1, (player.sub || 0) + (w ? 1 : -1) * dt * 5));
+    }
     function update(dt) {
       time += dt; for (const s of S) { s.t += dt; s.stT += dt; if (s.repT != null) s.repT += dt; }
       inkFx(dt);
@@ -408,12 +417,13 @@
       if (state === "trans") { tr.t += dt; if (!tr.swapped && tr.t >= tr.half) swap(); if (tr.t >= tr.dur) { tr = null; afterArrive(); } return; }
       if (state === "won" || state === "intro") { if (state === "intro" && attract) state = "run"; animateIdle(dt); return; }
       // the player
+      if (player && player.swim) swimTick(dt);
       if (player && !attract && hookStep(dt)) { pose(player, "run"); player.moving = true; } /* pulled along the thread */
       else if (player && !attract) {
         let ix = (keys.r ? 1 : 0) - (keys.l ? 1 : 0), iy = (keys.d ? 1 : 0) - (keys.u ? 1 : 0);
         if (pointer && !ix && !iy) { const r = canvas.getBoundingClientRect(), [wx, wy] = toWorld(pointer.clientX - r.left, pointer.clientY - r.top), dx = wx - player.x, dy = wy - player.y; if (Math.hypot(dx, dy) > 12) { ix = dx; iy = dy; } }
         const n = Math.hypot(ix, iy), running = !!keys.run; if (n && (keys.l || keys.r || keys.u || keys.d)) aimDir = [ix / n, iy / n];
-        if (n) { const v = 210 * (SPEED[player.speed] || 1) * (running ? RUN : 1) * dt; moveTo(player, player.x + (ix / n) * v, player.y + (iy / n) * v); if (ix) player.flip = ix < 0 ? !player.f0faceLeft : player.f0faceLeft; player.moving = true; pose(player, running ? "run" : "walk"); }
+        if (n) { const v = 210 * (SPEED[player.speed] || 1) * (running ? RUN : 1) * (player.wet ? SWIM : 1) * dt; moveTo(player, player.x + (ix / n) * v, player.y + (iy / n) * v); if (ix) player.flip = ix < 0 ? !player.f0faceLeft : player.f0faceLeft; player.moving = true; pose(player, running ? "run" : "walk"); }
         else { player.moving = false; pose(player, "idle"); }
         // walking off an edge that leads to another scene
         if (n && SC.exits) { const ex = SC.exits, e = ix > 0 && player.x >= W - 18 ? "e" : ix < 0 && player.x <= 18 ? "w" : iy > 0 && player.y >= H - 8 ? "s" : iy < 0 && player.y <= 14 ? "n" : null;
@@ -695,12 +705,31 @@
       const tot = an.total || (an.total = an.d.reduce((a, b) => a + b, 0)); let u = ((s.t / (s.moving ? 0.7 : 1) + s.ph * tot) % tot);
       for (let i = 0; i < an.f.length; i++) { if (u < an.d[i]) return frames[an.f[i]]; u -= an.d[i]; } return frames[an.f[0]];
     }
+    // where a piece's body really is in its picture (frames have empty space round it): its first and last solid rows, measured once
+    function bodyOf(s, f) {
+      if (s._body) return s._body; let top = 0, bot = f[3] - 1;
+      try { const c = document.createElement("canvas"); c.width = f[2]; c.height = f[3]; const x = c.getContext("2d"); x.drawImage(pkg._atlas, f[0], f[1], f[2], f[3], 0, 0, f[2], f[3]);
+        const d = x.getImageData(0, 0, f[2], f[3]).data, solid = (yy) => { for (let xx = 0; xx < f[2]; xx++) if (d[(yy * f[2] + xx) * 4 + 3] > 40) return true; return false; };
+        while (top < f[3] - 1 && !solid(top)) top++; while (bot > top && !solid(bot)) bot--; } catch (e) { }
+      return (s._body = { top, bot, w: f[2] });
+    }
     function drawSprite(s) {
       const f = frameOf(s); if (!f) return; const [fx, fy, fw, fh, ox, oy] = f, sc = s.sc || 1;
       const puff = s === player && s.repT != null && !has(s, "attack") && s.repT >= 0.3 && s.repT < 0.45 ? Math.sin(((s.repT - 0.3) / 0.15) * Math.PI) * 0.08 : 0; /* players with no swing of their own puff as they blow */
       const wob = s.moving && !s.acts, bob = wob ? Math.abs(Math.sin(s.t * 11)) * -5 : 0, sq = wob ? 1 + Math.sin(s.t * 22) * 0.03 : 1; /* pieces with no walk of their own bob along */
-      ctx.save(); if (s.hitT && time - s.hitT < 0.3) ctx.globalAlpha = 0.112 + ((time - s.hitT) / 0.3) * 0.888; if (s.dead) { const dl = has(s, "defeat") ? lenOf(anOf(s, "defeat")) : 0; if (s.stT > dl) ctx.globalAlpha = Math.max(0, 1 - (s.stT - dl)); } ctx.translate(Math.round(s.x), Math.round(s.y + bob)); ctx.scale((s.flip ? -sc : sc) * sq * (1 + puff), (sc / sq) * (1 - puff));
+      ctx.save(); if (s.hitT && time - s.hitT < 0.3) ctx.globalAlpha = 0.112 + ((time - s.hitT) / 0.3) * 0.888; if (s.dead) { const dl = has(s, "defeat") ? lenOf(anOf(s, "defeat")) : 0; if (s.stT > dl) ctx.globalAlpha = Math.max(0, 1 - (s.stT - dl)); }
+      const sub = s.sub || 0; /* swimming: how far into the water (0 on land, 1 swimming) */
+      let wl = 0; if (sub > 0) { const bd = bodyOf(s, f), feet = (bd.bot - oy) * sc; wl = s.y + feet + sub * Math.sin(time * 3.4) * 2.2; /* the waterline, at their feet on land */
+        ctx.translate(Math.round(s.x), Math.round(wl)); ctx.beginPath(); ctx.rect(-400, -1200, 800, 1200); ctx.clip();
+        ctx.translate(0, -feet + sub * (bd.bot - bd.top) * sc * 0.36); ctx.rotate(sub * Math.sin(time * 2.2) * 0.05); } /* about two thirds of them stays above the water */
+      else ctx.translate(Math.round(s.x), Math.round(s.y + bob));
+      ctx.scale((s.flip ? -sc : sc) * sq * (1 + puff), (sc / sq) * (1 - puff));
       ctx.drawImage(pkg._atlas, fx, fy, fw, fh, -ox, -oy, fw, fh); ctx.restore();
+      if (sub > 0) { /* the waterline round them, and a ring spreading out now and then */
+        const rx = Math.max(14, (s._body.bot - s._body.top) * sc * 0.38), ph = (time * 0.7) % 1; ctx.save(); ctx.lineWidth = 2;
+        ctx.strokeStyle = `rgba(232,248,255,${0.7 * sub})`; ctx.beginPath(); ctx.ellipse(s.x, wl, rx, 5, 0, 0, TAU); ctx.stroke();
+        ctx.strokeStyle = `rgba(232,248,255,${0.4 * sub * (1 - ph)})`; ctx.beginPath(); ctx.ellipse(s.x, wl, rx * (1 + ph * 0.9), 5 + ph * 4, 0, 0, TAU); ctx.stroke(); ctx.restore();
+      }
     }
     function draw() {
       resize(); const z = view.z;
