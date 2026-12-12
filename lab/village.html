@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en-GB" data-page="village">
+<head>
+<base href="../">
+<meta name="robots" content="noindex">
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The StoryStitcher Village</title>
+<link rel="icon" type="image/svg+xml" href="icons/spool-village.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/spool-village.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a festival wall on a projector: big, warm, celebratory, readable from the back of the room.
+   IDEA: Fray's End at dusk, every team's game a lit window in the village.
+   PICTURE: the live grid of moving mini-games is the whole page.
+   COLOUR and TYPE: deep Threadbare teal night, cream cards, canary for new arrivals, raspberry hearts; Fredoka throughout.
+   LAYOUT: a slim title band, then the grid filling the screen; one click opens a game full screen. */
+:root{--night:#ffffff;--night2:#ffffff;--teal:#217d94;--cream:#ffffff;--ink:#1e2a36;--muted:#217d94;--canary:#f7df6a;--rasp:#e54b4b}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;min-height:100%;background:#fff;color:var(--ink);font:16px/1.4 Nunito,system-ui,sans-serif}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--canary);outline-offset:3px}
+header{display:flex;align-items:center;gap:18px;padding:18px max(3vw,16px) 10px;flex-wrap:wrap}
+.weave{display:grid;grid-template-columns:repeat(5,1fr);height:8px}
+h1{font:600 clamp(30px,3.4vw,52px)/1.05 Fredoka;margin:0;text-wrap:balance;color:#217d94}
+h1 em{font-style:normal;color:inherit}
+.sub{font:600 clamp(14px,1.2vw,19px) Fredoka;color:var(--muted);margin-top:4px}
+.sp{flex:1}
+.count{font:600 clamp(18px,1.6vw,26px) Fredoka;background:#e9f2f4;color:#325a7a;border-radius:14px;padding:8px 16px;white-space:nowrap}
+.ctl{display:flex;gap:6px;flex-wrap:wrap}
+.ctl button{border:2px solid #e6e6e6;background:#fff;color:var(--ink);border-radius:12px;padding:8px 14px;font:600 15px Fredoka;min-height:44px}
+.ctl button.on{background:#217d94;color:#fff;border-color:#217d94}
+#mAdmin #bRev.warn{background:#fdf5d2;border-color:#f7df6a}
+.ctl #bAdmin .badge{display:inline-block;margin-left:6px;background:#f7df6a;color:var(--ink);border-radius:9px;padding:1px 7px;font:700 13px Fredoka}
+.banner{margin:0 max(3vw,16px) 8px;background:#fdffcb;border:2px solid #fbedad;color:#6b5a2e;border-radius:12px;padding:8px 14px;font-weight:700;display:none}
+.banner.on{display:block}
+main{padding:6px max(3vw,16px) 40px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,max(250px,calc((100% - 56px) / 5))),1fr));gap:14px}
+.card{background:var(--cream);color:var(--ink);border-radius:18px;overflow:hidden;border:1px solid #e6e6e6;box-shadow:0 6px 18px rgba(22,28,46,.08);position:relative;display:flex;flex-direction:column;border:0;padding:0;text-align:left;transition:transform .2s}
+.card:hover{transform:translateY(-3px)}
+.card canvas{display:block;width:100%;aspect-ratio:1536/896;background:#1e2a36;image-rendering:pixelated}
+.card canvas[hidden]{display:none}
+.card .thumb[hidden]{display:none}
+.card canvas{background:#edf5f6!important}
+.card.waiting canvas{background:linear-gradient(100deg,#edf5f6 30%,#f8fbfc 50%,#edf5f6 70%) 0 0/300% 100%!important;animation:shimmer 1.4s linear infinite}
+@keyframes shimmer{to{background-position:-150% 0}}
+.card .thumb{display:block;width:100%;aspect-ratio:1536/896;object-fit:cover;background:#1e2a36;image-rendering:auto}
+.card .meta{display:flex;align-items:center;gap:10px;padding:10px 12px 12px}
+.card .t{flex:1;min-width:0}
+.card .meta{border-top:4px solid #217d94}.card:nth-child(5n+2) .meta{border-top-color:#63a95a}.card:nth-child(5n+3) .meta{border-top-color:#7c65dd}.card:nth-child(5n+4) .meta{border-top-color:#e54b4b}.card:nth-child(5n+5) .meta{border-top-color:#f7df6a}
+.card b{display:block;font:600 19px/1.15 Fredoka;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card small{color:var(--muted);font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.heart{border:2px solid #f6bebe;background:#fff;color:#bb455c;border-radius:12px;min-width:64px;height:44px;font:700 17px Fredoka;display:flex;align-items:center;justify-content:center;gap:6px;flex:none}
+.heart.done{background:var(--rasp);border-color:var(--rasp);color:#fff}
+.del{border:2px solid #e6e6e6;background:#fff;color:#8a90a0;border-radius:12px;width:44px;height:44px;display:grid;place-items:center;flex:none;padding:0}
+.del:hover{border-color:#bb455c;color:#bb455c}
+.del svg{width:20px;height:20px}
+.play{position:absolute;inset:0 0 auto 0;aspect-ratio:1536/896;background:transparent;border:0;padding:0}
+.play span{position:absolute;right:10px;bottom:10px;background:rgba(18,59,71,.85);color:#fff;font:600 15px Fredoka;border-radius:10px;padding:5px 11px;opacity:0;transition:opacity .2s}
+.card:hover .play span,.play:focus-visible span{opacity:1}
+.new{position:absolute;left:10px;top:10px;background:var(--canary);color:var(--ink);font:700 14px Fredoka;border-radius:10px;padding:4px 10px;box-shadow:0 3px 0 #927e6c;pointer-events:none}
+.card.arrive{animation:arrive 1.1s ease-out}
+@keyframes arrive{0%{transform:scale(.6);opacity:0;box-shadow:0 0 0 0 rgba(229,213,80,.9)}60%{transform:scale(1.04);opacity:1;box-shadow:0 0 0 18px rgba(229,213,80,0)}100%{transform:scale(1)}}
+.empty{grid-column:1/-1;text-align:center;padding:12vh 20px;color:var(--ink);font:600 clamp(20px,2vw,30px) Fredoka}
+.empty small{display:block;font:700 16px Nunito;color:var(--muted);margin-top:10px}
+#full{position:fixed;inset:0;z-index:45;background:#1e2a36;display:none}
+#full.on{display:block}
+/* the bar sits above the game, never on top of it, so the game's own counters in the corner stay readable */
+#fullcv{position:absolute;left:0;right:0;top:72px;bottom:0;width:100%;height:calc(100% - 72px);image-rendering:pixelated}
+#fullbar{position:absolute;left:0;right:0;top:0;height:72px;display:flex;align-items:center;gap:12px;padding:0 16px;background:#1e2a36;border-bottom:4px solid #217d94;z-index:2}
+#fullbar > div{min-width:0;line-height:1.2}
+#fullbar b{font:600 22px Fredoka;color:#fff;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#fullbar small{color:#ddebd3;font-weight:700;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#fullbar button{border:0;background:#fff;color:var(--ink);border-radius:12px;padding:8px 16px;font:600 17px Fredoka;min-height:44px;flex:none;white-space:nowrap}
+#fullbar button.rm{background:transparent;color:#fba984;border:2px solid rgba(245,177,143,.6)}
+.wsHead{grid-column:1/-1;display:flex;align-items:baseline;gap:12px;margin:14px 0 -4px;padding-bottom:6px;border-bottom:3px solid #e9f2f4}
+.wsHead:first-child{margin-top:0}
+.wsHead.general b{color:#5b6170}
+.wsHead b{font:600 clamp(20px,1.8vw,28px) Fredoka;color:#217d94}.wsHead span{font:700 15px Nunito;color:var(--muted);flex:1}.wsHead .del{width:38px;height:38px;align-self:center}
+#mWs{position:fixed;inset:0;z-index:60;background:rgba(22,28,46,.6);display:none;place-items:center;padding:16px}
+#mWs.on{display:grid}
+#mWs .box{background:#fff;border-radius:18px;padding:22px 24px;width:min(460px,100%);box-shadow:0 20px 50px rgba(0,0,0,.3);border-top:6px solid #217d94}
+#mWs h2{font:600 24px Fredoka;margin:0 0 6px;color:var(--ink)}
+#mWs p{margin:0 0 14px;color:#5b6170;font-weight:700}
+#mWs label{display:block;font-weight:800;margin-bottom:6px}
+#mWs input{width:100%;border:2px solid #e6e6e6;border-radius:12px;padding:10px 12px;font:700 17px Nunito}
+#mWs .err{color:#bb455c;font-weight:800;min-height:22px;margin-top:6px}
+#mWs .row{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+#mWs .row button{border:2px solid #e6e6e6;background:#fff;color:var(--ink);border-radius:12px;padding:8px 16px;font:600 16px Fredoka;min-height:44px}
+#mWs .row button.go{background:#217d94;border-color:#217d94;color:#fff}
+.hint{position:absolute;right:16px;bottom:12px;color:#ddebd3;font:600 14px Fredoka;opacity:.85}
+.langsw{display:inline-flex;border:2px solid var(--line,#e6e6e6);border-radius:10px;overflow:hidden;flex-shrink:0;background:#fff}
+.langsw button{border:0;background:transparent;font:800 13px Nunito,system-ui,sans-serif;padding:0 10px;min-height:44px;min-width:40px;color:#5b6170;cursor:pointer}
+.langsw button.on{background:#217d94;color:#fff}.langsw button:focus-visible{outline:3px solid #217d94;outline-offset:-3px}
+/* admin view: facilitator tools behind the PIN; the bins only show in admin view */
+body:not(.admin) .del,body:not(.admin) #fullRemove{display:none!important}
+.ctl #bAdmin.on{background:#bb455c;border-color:#bb455c;color:#fff}
+#mAdmin{position:fixed;inset:0;z-index:60;background:rgba(22,28,46,.6);display:none;place-items:center;padding:16px}
+#mAdmin.on{display:grid}
+#mAdmin .box{background:#fff;border-radius:18px;padding:22px 24px;width:min(520px,100%);box-shadow:0 20px 50px rgba(0,0,0,.3);border-top:6px solid #bb455c}
+#mAdmin h2{font:600 24px Fredoka;margin:0 0 6px;color:var(--ink)}
+#mAdmin p{margin:0 0 14px;color:#5b6170;font-weight:700}
+#mAdmin label{display:block;font-weight:800;margin-bottom:6px}
+#mAdmin input{width:100%;border:2px solid #e6e6e6;border-radius:12px;padding:10px 12px;font:700 17px Nunito}
+#mAdmin .err{color:#bb455c;font-weight:800;min-height:22px;margin-top:6px}
+#mAdmin .row{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+#mAdmin .row button{border:2px solid #e6e6e6;background:#fff;color:var(--ink);border-radius:12px;padding:8px 16px;font:600 16px Fredoka;min-height:44px}
+#mAdmin .row button.go{background:#217d94;border-color:#217d94;color:#fff}
+#mAdmin .tools{display:grid;gap:10px}
+#mAdmin .tool{display:block;text-align:left;border:2px solid #e6e6e6;background:#fff;color:var(--ink);border-radius:14px;padding:12px 14px;min-height:44px}
+#mAdmin .tool:hover{border-color:#217d94}
+#mAdmin .tool b{display:block;font:600 18px Fredoka}
+#mAdmin .tool small{display:block;color:#5b6170;font-weight:700;font-size:14px;margin-top:2px}
+#mAdmin .tool:disabled{opacity:.75;cursor:progress}
+/* rename games (admin) */
+#mRen{position:fixed;inset:0;z-index:60;background:rgba(22,28,46,.6);display:none;place-items:center;padding:16px}
+#mRen.on{display:grid}
+#mRen .box{background:#fff;border-radius:18px;padding:22px 24px;width:min(860px,100%);max-height:calc(100vh - 32px);display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,.3);border-top:6px solid #bb455c}
+#mRen h2{font:600 24px Fredoka;margin:0 0 6px;color:var(--ink)}
+#mRen p{margin:0 0 12px;color:#5b6170;font-weight:700}
+#renQ{width:100%;border:2px solid #e6e6e6;border-radius:12px;padding:10px 12px;font:700 16px Nunito;margin-bottom:10px}
+#renList{overflow:auto;display:grid;gap:8px;padding-right:4px}
+.ren{display:grid;grid-template-columns:96px 1fr 1fr auto;gap:10px;align-items:center;border:2px solid #f0f0f0;border-radius:12px;padding:8px}
+.ren img,.ren .noimg{width:96px;aspect-ratio:1536/896;border-radius:8px;object-fit:cover;background:#1e2a36;display:block}
+.ren label{display:block;font:800 12px Nunito;color:#5b6170;margin-bottom:2px}
+.ren input{width:100%;border:2px solid #e6e6e6;border-radius:10px;padding:7px 10px;font:700 15px Nunito}
+.ren input:focus{border-color:#217d94;outline:none}
+.ren .go{border:2px solid #217d94;background:#217d94;color:#fff;border-radius:10px;padding:0 14px;font:600 15px Fredoka;min-height:40px;min-width:76px}
+.ren .go:disabled{background:#fff;color:#8a90a0;border-color:#e6e6e6;cursor:default}
+.ren .msg{grid-column:2/-1;font:800 13px Nunito;color:#63a95a;min-height:0}
+.ren .msg.err{color:#bb455c}
+#mRen .row{display:flex;justify-content:flex-end;margin-top:12px}
+#mRen .row button{border:2px solid #217d94;background:#217d94;color:#fff;border-radius:12px;padding:8px 16px;font:600 16px Fredoka;min-height:44px}
+@media (max-width:640px){.ren{grid-template-columns:72px 1fr}.ren img,.ren .noimg{width:72px}.ren .go{grid-column:1/-1}}
+/* remove a game (facilitators) */
+#mDel{position:fixed;inset:0;z-index:60;background:rgba(22,28,46,.6);display:none;place-items:center;padding:16px}
+#mDel.on{display:grid}
+#mDel .box{background:#fff;border-radius:18px;padding:22px 24px;width:min(440px,100%);box-shadow:0 20px 50px rgba(0,0,0,.3);border-top:6px solid #e54b4b}
+#mDel h2{font:600 24px Fredoka;margin:0 0 6px;color:var(--ink)}
+#mDel p{margin:0 0 14px;color:#5b6170;font-weight:700}
+#mDel label{display:block;font-weight:800;margin-bottom:6px}
+#mDel input{width:100%;border:2px solid #e6e6e6;border-radius:12px;padding:10px 12px;font:700 17px Nunito}
+#mDel .err{color:#bb455c;font-weight:800;min-height:22px;margin-top:6px}
+#mDel .row{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+#mDel .row button{border:2px solid #e6e6e6;background:#fff;color:var(--ink);border-radius:12px;padding:8px 16px;font:600 16px Fredoka;min-height:44px}
+#mDel .row button.go{background:#e54b4b;border-color:#e54b4b;color:var(--ink)}
+/* games waiting for a check (facilitators) */
+.card .review{display:none}
+#revList .card .review{display:flex;flex-direction:column;gap:8px;padding:0 12px 12px}
+#revList .card .heart{display:none}
+.review .why{font-weight:800;color:#bb455c;font-size:14px}
+.review .ok{border:0;background:#63a95a;color:var(--ink);border-radius:12px;min-height:44px;font:600 16px Fredoka;box-shadow:0 3px 0 #49815b}
+#mRev{position:fixed;inset:0;z-index:30;background:rgba(22,28,46,.6);display:none;place-items:center;padding:16px}
+#mRev.on{display:grid}
+#mRev .box{background:#fff;border-radius:18px;padding:22px 24px;width:min(980px,100%);max-height:calc(100vh - 32px);overflow:auto;box-shadow:0 20px 50px rgba(0,0,0,.3);border-top:6px solid #f7df6a}
+#mRev h2{font:600 26px Fredoka;margin:0 0 4px;color:var(--ink)}
+#mRev > .box > p{margin:0 0 14px;color:#5b6170;font-weight:700}
+#revLock{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#f4f1e6;border-radius:12px;padding:10px 12px;margin-bottom:12px}
+#revLock input{border:2px solid #e6e6e6;border-radius:12px;padding:8px 12px;font:700 16px Nunito;width:200px}
+#revLock button,#mRev .close{border:2px solid #e6e6e6;background:#fff;color:var(--ink);border-radius:12px;padding:8px 16px;font:600 16px Fredoka;min-height:44px}
+#revLock .err{color:#bb455c;font-weight:800}
+.holdall{display:flex;gap:10px;align-items:center;font-weight:800;margin:4px 0 14px}
+.holdall input{width:22px;height:22px;accent-color:#217d94}
+#revList{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:14px}
+#revEmpty{color:#5b6170;font-weight:700;padding:18px 0}
+#mRev .foot{display:flex;justify-content:flex-end;margin-top:14px}
+@media (prefers-reduced-motion:reduce){.card.arrive{animation:none}.card{transition:none}}
+</style>
+</head>
+<body>
+<div class="weave" aria-hidden="true"><span style="background:#217d94"></span><span style="background:#63a95a"></span><span style="background:#7c65dd"></span><span style="background:#e54b4b"></span><span style="background:#f7df6a"></span></div>
+<header>
+  <div><h1>Everyone Belongs Here</h1><div class="sub" id="sub">The StoryStitcher Village</div></div>
+  <span class="sp"></span>
+  <span class="count" id="count">0 games</span>
+  <div class="ctl"><span class="langsw" data-lang-toggle></span><button id="fAll" class="on">All Games</button><button id="fSession">Sort by Sessions</button><button id="bFs">Full Screen</button><button id="bAdmin" title="Admin tools for facilitators (PIN)">Admin</button></div>
+</header>
+<div class="banner" id="banner"></div>
+<main><div id="grid"><div class="empty" id="empty">Waiting for the first game…<small>Teams press “Send to Gallery” and their game appears here.</small></div></div></main>
+<div id="full"><div id="fullbar"><div><b id="fullTitle" class="no-i18n"></b><small id="fullTeam" class="no-i18n"></small></div><span class="sp"></span><button id="fullRemove" class="rm">Remove</button><button id="fullBack">Back to the Village</button></div><canvas id="fullcv" tabindex="0"></canvas><div class="hint">Arrow keys or WASD to move · Shift to run · Space to talk or repel · X to grapple · Esc to go back</div></div>
+<div id="mDel" role="dialog" aria-modal="true" aria-labelledby="mDelT"><div class="box">
+  <h2 id="mDelT">Remove this game?</h2>
+  <p id="mDelWhat"></p>
+  <label for="mDelPin">Facilitator PIN</label>
+  <input id="mDelPin" type="password" autocomplete="off">
+  <div class="err" id="mDelErr" role="alert"></div>
+  <div class="row"><button id="mDelNo">Cancel</button><button id="mDelGo" class="go">Remove</button></div>
+</div></div>
+<div id="mAdmin" role="dialog" aria-modal="true" aria-labelledby="mAdminT"><div class="box">
+  <h2 id="mAdminT">Admin</h2>
+  <div id="admLock">
+    <p>Type the admin PIN to switch on admin view.</p>
+    <label for="admPin">Admin PIN</label>
+    <input id="admPin" type="password" autocomplete="off" inputmode="numeric">
+    <div class="err" id="admErr" role="alert"></div>
+    <div class="row"><button id="admNo">Cancel</button><button id="admGo" class="go">Unlock</button></div>
+  </div>
+  <div id="admTools" hidden>
+    <p>Admin view is on. Every game shows a bin, so you can remove it.</p>
+    <div class="tools">
+      <button id="bNew" class="tool"><b>Start a new session</b><small>Games sent from now on go into this session. Sort by Sessions shows each session in its own section, on every screen.</small></button>
+      <button id="bRev" class="tool"><b>Checks</b><small>Games waiting for a facilitator check before they show in the Village, and whether every new game is checked first.</small></button>
+      <button id="bRename" class="tool"><b>Rename games</b><small>Change a game's name or its team's name. Its hearts stay with it.</small></button>
+      <button id="bThumbs" class="tool"><b>Make previews</b><small>Makes a picture for every game so the Village loads fast. Run it after new games arrive. It takes a while; you can close this and keep going.</small></button>
+    </div>
+    <div class="row"><button id="admOff">Leave admin view</button><button id="admClose" class="go">Done</button></div>
+  </div>
+</div></div>
+<div id="mRen" role="dialog" aria-modal="true" aria-labelledby="mRenT"><div class="box">
+  <h2 id="mRenT">Rename games</h2>
+  <p>Change a game's name or its team's name, then press Save. Every screen shows the new name. Hearts stay with the game.</p>
+  <input id="renQ" type="search" autocomplete="off" placeholder="Find a game or team" aria-label="Find a game or team">
+  <div id="renList"></div>
+  <div class="row"><button id="renClose" class="go">Done</button></div>
+</div></div>
+<div id="mWs" role="dialog" aria-modal="true" aria-labelledby="mWsT"><div class="box">
+  <h2 id="mWsT">Start a new session</h2>
+  <p>Games sent from now on go into this session. It shows on every Village screen.</p>
+  <label for="wsLabel">Session name</label>
+  <input id="wsLabel" type="text" maxlength="80" autocomplete="off" placeholder="For example: Tuesday morning, Group B">
+  <div class="err" id="wsErr" role="alert" aria-live="polite"></div>
+  <div class="row"><button id="wsNo">Cancel</button><button id="wsGo" class="go">Start</button></div>
+</div></div>
+<div id="mRev" role="dialog" aria-modal="true" aria-labelledby="mRevT"><div class="box">
+  <h2 id="mRevT">Games waiting for a check</h2>
+  <p>These stay off the Village until a facilitator lets them in. Press a picture to play it first.</p>
+  <div id="revLock"><label for="revPin"><b>Facilitator PIN</b></label><input id="revPin" type="password" autocomplete="off"><button id="revUnlock">Unlock</button><span class="err" id="revErr" role="alert"></span></div>
+  <label class="holdall"><input type="checkbox" id="revAll"> Check every new game before it shows in the Village</label>
+  <div id="revList"></div><div id="revEmpty">Nothing waiting. Games whose words are on the check list show up here.</div>
+  <div class="foot"><button class="close" id="revClose">Close</button></div>
+</div></div>
+<script src="config.js?v=20261212m"></script>
+<script src="lab/lab.js?v=20261212m"></script>
+<script src="i18n.js?v=20261212m"></script>
+<script src="play.js?v=20261212m"></script>
+<script src="village.js?v=20261212m"></script><script src="views.js?v=20261212m"></script><script src="tips.js?v=20261212m"></script>
+</body>
+</html>
