@@ -522,7 +522,7 @@ function folderTile(name, items, onclick) {
 // (the player is pulled to it). It sits at the top of the Assets tab for every role.
 const KITS = [{ name: "Repel kit", note: "The Power-up Button gives the player Repel, as in Threadbare: press Space to blow enemies away. How far the repel reaches is set for the whole game, in the Player settings or on the power-up.",
   pieces: [{ k: "v_45bcf8ae2f", role: "powerup", set: { give: "repel" }, label: "Power-up Button", what: "Gives Repel" }] }, { name: "Grappling Hook kit", note: "Everything for the grappling hook. The Power-up Thread gives it to the player, Pins pull the player across water and the Void, and Needles let the thread through so it can turn corners.",
-  pieces: [{ k: "v_d2f421b72e", role: "powerup", set: { give: "grapple" }, label: "Power-up Thread", what: "Gives the grappling hook" }, { k: "v_c3388776f8", role: "scenery", set: { hook: 1 }, label: "Pin", what: "Pulls the player to it" }, { k: "needle", role: "scenery", set: { hook: 2 }, label: "Needle", what: "The thread goes through it" }] }];
+  pieces: [{ k: "v_d2f421b72e", role: "powerup", set: { give: "grapple" }, label: "Power-up Thread", what: "Gives the grappling hook" }, { k: "v_c3388776f8", role: "scenery", set: { hook: 1 }, label: "Pin", what: "Pulls the player to it" }, { k: "needle", role: "scenery", set: { hook: 2 }, label: "Needle", what: "The thread goes through it" }] }].filter((k) => !k.lab || (window.TB_CONFIG && window.TB_CONFIG.lab)); /* a kit marked lab: true is a prototype, shown only in the Lab */
 const kitItems = (kit) => kit.pieces.map((p) => A.get("game:" + p.k)).filter(Boolean);
 function addKitPiece(p, x, y) { const id = "game:" + p.k; if (!A.get(id)) return; addAsset(id, p.role, x, y); const l = selected(); if (l && l.asset === id) { Object.assign(l, JSON.parse(JSON.stringify(p.set || {}))); refresh(); } }
 function kitTile(p) {
@@ -1026,7 +1026,7 @@ function showTab(t) { for (const [b, p, k] of [["tAdd", "pAdd", "add"], ["tGroun
 $("tAdd").onclick = () => showTab("add"); $("tGround").onclick = () => showTab("ground"); $("tMake").onclick = () => showTab("make");
 const menu = $("menu"); $("bMenu").onclick = (e) => { e.stopPropagation(); menu.classList.toggle("on"); }; addEventListener("click", () => menu.classList.remove("on"));
 $("mHelp").onclick = () => modal("helpBox", true); $("hClose").onclick = () => modal("helpBox", false);
-$("mVillage").onclick = () => { const a = document.createElement("a"); a.href = "village.html"; a.target = "_blank"; a.rel = "noopener"; a.click(); };
+$("mVillage").onclick = () => { const a = document.createElement("a"); a.href = (window.TBLab && window.TBLab.village) || "village.html"; /* the lab has its own Village */ a.target = "_blank"; a.rel = "noopener"; a.click(); };
 
 // ---------- narrow windows: the side panels slide in and out ----------
 const narrowR = () => matchMedia("(max-width:1240px)").matches, narrowL = () => matchMedia("(max-width:820px)").matches;

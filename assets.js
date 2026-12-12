@@ -231,6 +231,8 @@
       const X = Math.floor(px), Y = Math.floor(py); if (X < 0 || Y < 0 || X >= it.w || Y >= it.h) return false;
       return d.data[((it.y + Y) * d.w + it.x + X) * 4 + 3] > 20;
     };
+    // Anything marked lab: true is a prototype: it only shows in the StoryStitcher Lab (lab/), never for learners
+    if (!(global.TB_CONFIG && global.TB_CONFIG.lab)) for (const [k, a] of A.items) if (a.lab) A.items.delete(k);
     return A;
   }
   global.TBAssets = { load };
