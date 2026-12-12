@@ -1076,7 +1076,7 @@ async function saveFile(name, blob) {
   if (downloads) { try { await downloads.save({ filename: name, data: blob }); return true; } catch (e) { return false; } }
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return true;
 }
-async function gameHTML() { const pkg = window.TBPack.build(P, A, { dataURLs: true }); return window.TBPack.toHTML(pkg); }
+async function gameHTML() { const pkg = window.TBPack.build(P, A, { dataURLs: true }); return window.TBPack.toHTML(pkg, { project: serial() }); } /* the project goes in too, so the game can be remixed */
 // The whole game as a Threadbare StoryQuest folder, to unzip into the Threadbare project and keep building in Godot.
 async function godotProject() {
   if (game) stopGame();
@@ -1361,6 +1361,33 @@ async function keepMade(kind) {
   return id;
 }
 
+// ---------- remixing a game from the Village ----------
+// The Village leaves the game's project in tb_remix and opens #remix. The remix is a game of its own: a new id, "(remix)"
+// in its title and no team yet (the remixing team gives theirs), so it never replaces the original in the Village.
+function remixOffer(saved) {
+  let r = null; try { r = JSON.parse(localStorage.getItem("tb_remix") || "null"); localStorage.removeItem("tb_remix"); } catch (e) { }
+  try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { }
+  if (!r || !r.project || !r.project.terrain) return false;
+  const from = r.from || {}, name = from.title || tr("Untitled game");
+  $("rxTitle").textContent = tr("Remix “{title}”?", { title: name });
+  $("rxWhat").textContent = tr("by {team}", { team: from.team || tr("a team") });
+  const ours = saved && saved.team && (saved.layers || []).length;
+  $("rxMine").hidden = !ours; if (ours) $("rxMineText").textContent = tr("This replaces the game on this computer, “{title}” by {team}. Download it first if you want to keep it.", { title: saved.title || tr("Untitled game"), team: saved.team });
+  $("rxKeep").onclick = () => $("mDownload").onclick();
+  $("rxNo").onclick = () => { modal("mRemix", false); if (!saved || !saved.team) welcome(); };
+  $("rxGo").onclick = async () => {
+    $("rxGo").disabled = true;
+    for (const [id, m] of Object.entries(r.project.imports || {})) { try { await registerImport(id, m.name, m.url, m); } catch (e) { } }
+    P = load(r.project); fixSceneNames(); P._tc = null;
+    P.id = "g_" + Date.now().toString(36); P.remixOf = { title: from.title || "", team: from.team || "", id: from.id || "" };
+    P.title = ((from.title || tr("Untitled game")) + " " + tr("(remix)")).slice(0, 40); P.team = "";
+    undoStack = []; redoStack = []; sel = null; syncUndo(); libTree = null; renderRoles(); renderLibrary(); syncHeader(); renderScenes(); fit(); refresh(); saveLocal();
+    modal("mRemix", false); $("rxGo").disabled = false; toast(tr("Make it your own, then send it to the village as a new game."), 5000);
+    $("nTeam").value = ""; $("nTitle").value = P.title; modal("mName", true); setTimeout(() => $("nTeam").focus(), 30); /* the remixing team's name */
+  };
+  modal("mRemix", true); setTimeout(() => $("rxGo").focus(), 30); return true;
+}
+
 // ---------- start ----------
 (async function start() {
   try { A = await window.TBAssets.load(""); } catch (e) { $("loading").textContent = "Couldn't load the Threadbare art. Check the internet and reload the page."; console.error(e); return; }
@@ -1369,7 +1396,7 @@ async function keepMade(kind) {
   if (saved && saved.terrain) { for (const [id, m] of Object.entries(saved.imports || {})) { try { await registerImport(id, m.name, m.url, m); } catch (e) { } } /* StoryWeavers made in Tools are made again here */ P = load(saved); fixSceneNames(); }
   else P = blankProject();
   P._tc = null; $("loading").remove(); renderRoles(); renderLibrary(); syncHeader(); renderScenes(); fit(); refresh();
-  if (!saved || !saved.team) welcome();
+  if (!(location.hash === "#remix" && remixOffer(saved)) && (!saved || !saved.team)) welcome();
   if (window.TBi18n) window.TBi18n.onChange(() => { libTree = null; renderRoles(); renderLibrary(); renderScenes(); refresh(); syncHeader(); }); /* EN ⇄ ES: rebuild the panels, redraw the badges */
   if (A.later) A.later.then(() => { libTree = null; renderLibrary(); redraw(); });
   if (A.ensureMotion && !/[?&]still\b/.test(location.search)) A.ensureMotion().then((ok) => { motionReady = !!ok; redraw(); });

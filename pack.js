@@ -178,7 +178,8 @@
   async function engine() { if (engineSrc) return engineSrc; const tag = document.querySelector('script[src*="play.js"]'), r = await fetch(tag ? tag.getAttribute("src") : "play.js"); /* the same version as the page plays */ if (!r.ok) throw new Error("Couldn't read the game engine."); return (engineSrc = await r.text()); }
   const escJSON = (o) => JSON.stringify(o).replace(/</g, "\\u003c");
   const escHTML = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  async function toHTML(pkg) {
+  // opts.project: the game's editable project, kept in the file so the game can be remixed in StoryStitcher
+  async function toHTML(pkg, opts = {}) {
     const src = await engine(), es = pkg.lang === "es", title = (pkg.title || (es ? "Una historia de Threadbare" : "A Threadbare story")) + (pkg.team ? (es ? " de " : " by ") + pkg.team : "");
     return `<!DOCTYPE html>
 <html lang="${es ? "es" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -187,7 +188,8 @@
 <style>html,body{margin:0;height:100%;background:#161c2e;overflow:hidden}canvas{display:block;width:100vw;height:100vh;image-rendering:pixelated;touch-action:none}
 .tag{position:fixed;right:12px;bottom:10px;font:600 13px Fredoka,system-ui,sans-serif;color:#d4edc2;opacity:.8}</style></head>
 <body><canvas id="game"></canvas><div class="tag">${es ? "Hecho con" : "Made with"} Threadbare StoryStitcher</div>
-<script type="application/json" id="tb-game">${escJSON(pkg)}</script>
+<script type="application/json" id="tb-game">${escJSON(pkg)}</script>${opts.project ? `
+<script type="application/json" id="tb-project">${escJSON(opts.project)}</script>` : ""}
 <script>${src}</script>
 <script>(async function(){const pkg=JSON.parse(document.getElementById("tb-game").textContent);await TBPlay.load(pkg);TBPlay.create(document.getElementById("game"),pkg,{mode:"play"});})();</script>
 </body></html>`;
@@ -195,6 +197,11 @@
   // Reads the package back out of a game file (the village page uses this).
   function fromHTML(html) {
     const m = /<script type="application\/json" id="tb-game">([\s\S]*?)<\/script>/.exec(html); if (!m) return null;
+    try { return JSON.parse(m[1]); } catch (e) { return null; }
+  }
+  // Reads the editable project out of a game file, for remixing (games made before remixing have none)
+  function projectFromHTML(html) {
+    const m = /<script type="application\/json" id="tb-project">([\s\S]*?)<\/script>/.exec(html || ""); if (!m) return null;
     try { return JSON.parse(m[1]); } catch (e) { return null; }
   }
   // Sends a finished game to the Drive folder through the event's Apps Script. Learners need no account.
@@ -230,5 +237,5 @@
   }
   // Threadbare's pins pull the player to them; its needles are connections the thread goes through.
   function defaultHook(a) { const n = String((a && a.name) || ""); return /^pin$/i.test(n) ? 1 : /^needle$/i.test(n) && a.cat !== "Items" ? 2 : 0; }
-  global.TBPack = { build, cellKind, defaultHook, scenesOf, toHTML, fromHTML, send, list, thumbnail, defaultSolid, ROLES };
+  global.TBPack = { build, cellKind, defaultHook, scenesOf, toHTML, fromHTML, projectFromHTML, send, list, thumbnail, defaultSolid, ROLES };
 })(window);

@@ -32,6 +32,7 @@
   const tr = (s, v) => (window.TBi18n ? window.TBi18n.t(s, v) : String(s).replace(/\{(\w+)\}/g, (m, k) => (v && v[k] != null ? v[k] : m)));
   const keyOf = (team, title) => (String(team || "").trim() + "|" + String(title || "").trim()).toLowerCase();
   const voted = (k) => { try { return localStorage.getItem("tbv_vote_" + k) === "1"; } catch (e) { return false; } };
+  function projectFromHTML(html) { const m = /<script type="application\/json" id="tb-project">([\s\S]*?)<\/script>/.exec(html || ""); if (!m) return null; try { return JSON.parse(m[1]); } catch (e) { return null; } } /* the editable project, in games sent since remixing began */
   function fromHTML(html) { const m = /<script type="application\/json" id="tb-game">([\s\S]*?)<\/script>/.exec(html); if (!m) return null; try { return JSON.parse(m[1]); } catch (e) { return null; } }
   async function api(params) {
     const u = C.endpoint + "?" + new URLSearchParams({ ...params, code: C.code || "" }).toString();
@@ -93,7 +94,13 @@
     const t = document.createElement("div"); t.className = "t"; const b = document.createElement("b"); b.textContent = g.title || tr("Untitled game"); if (g.title) b.className = "no-i18n"; /* teams' own titles and names stay as written */ const s = document.createElement("small"); s.textContent = tr("by {team}", { team: g.team || tr("a team") }); s.className = "no-i18n"; t.append(b, s);
     const h = document.createElement("button"); h.className = "heart" + (voted(g.vkey) ? " done" : ""); h.title = "Give this game a heart"; h.onclick = () => vote(g, h); g.heartEl = h; syncHeart(g);
     const x = document.createElement("button"); x.className = "del"; x.title = "Remove from the Village (facilitators)"; x.setAttribute("aria-label", "Remove " + (g.title || "this game") + " from the Village"); x.innerHTML = TRASH; x.onclick = () => askRemove(g);
-    meta.append(t, h, x); d.appendChild(meta);
+    const btns = [];
+    if (LIVE && g.id) { /* share it, or remix it in StoryStitcher */
+      const sh = document.createElement("button"); sh.className = "mini"; sh.title = tr("Share this game"); sh.setAttribute("aria-label", tr("Share") + " " + (g.title || tr("this game"))); sh.innerHTML = SHARE; sh.onclick = () => shareGame(g);
+      const rx = document.createElement("button"); rx.className = "mini"; rx.title = tr("Remix this game in StoryStitcher"); rx.setAttribute("aria-label", tr("Remix") + " " + (g.title || tr("this game"))); rx.innerHTML = REMIX; rx.onclick = () => remixGame(g);
+      btns.push(sh, rx);
+    }
+    meta.append(t, ...btns, h, x); d.appendChild(meta);
     const rv = document.createElement("div"); rv.className = "review"; const why = document.createElement("div"); why.className = "why"; g.whyEl = why;
     const ok = document.createElement("button"); ok.className = "ok"; ok.textContent = "Show in the Village"; ok.onclick = () => approve(g, ok); rv.append(why, ok); d.appendChild(rv); syncWhy(g);
     if (fresh) { const n = document.createElement("div"); n.className = "new"; n.textContent = "New!"; d.appendChild(n); setTimeout(() => n.remove(), 60000); }
@@ -331,7 +338,7 @@
       try { localStorage.setItem("tbv_list", JSON.stringify(out.games.map((m) => ({ id: m.id, team: m.team, title: m.title, created: m.created, votes: m.votes, held: m.held, why: m.why, thumb: m.thumb })))); } catch (e) { }
       /* previews for games that arrived since: at most once a minute (the whole set is a few MB) */
       if (!first && Date.now() - lastThumbs > 60000 && [...games.values()].some((g) => g.id && !g.thumb && !g.held)) loadThumbs();
-      first = false;
+      first = false; openWanted(true);
     } catch (e) { $("banner").textContent = "Can't reach the Village folder right now. Games will appear when the connection comes back."; $("banner").classList.add("on"); }
     busy = false;
   }
@@ -362,10 +369,51 @@
     $("full").classList.add("on"); const pkg = { ...g.pkg }; fullG = g;
     full = window.TBPlay.create($("fullcv"), pkg, { mode: "play", lang: window.TBi18n && window.TBi18n.lang }); $("fullcv").focus();
   }
+  // ---------- sharing, saving and remixing a game ----------
+  const SHARE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
+  const REMIX = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4-4 4"/><path d="M3 11V9a2 2 0 0 1 2-2h16"/><path d="M7 21l-4-4 4-4"/><path d="M21 13v2a2 2 0 0 1-2 2H3"/></svg>';
+  const linkOf = (g) => location.href.split("#")[0] + "#play=" + encodeURIComponent(g.id); /* in Dev mode, links stay in the Dev Village */
+  const fileName = (g) => ((g.team || "team") + "-" + (g.title || "game")).replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").toLowerCase() + ".html";
+  let shareG = null, qrLib = null;
+  const loadQR = () => qrLib || (qrLib = new Promise((ok, no) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"; s.onload = () => ok(window.qrcode); s.onerror = no; document.head.appendChild(s); }));
+  async function shareGame(g) {
+    const url = linkOf(g), title = g.title || tr("Untitled game"), text = tr("Play “{title}” by {team}, made with Threadbare StoryStitcher", { title, team: g.team || tr("a team") });
+    if (navigator.share && matchMedia("(pointer: coarse)").matches) { try { await navigator.share({ title, text, url }); return; } catch (e) { if (e && e.name === "AbortError") return; } } /* phones and tablets: their own share sheet */
+    shareG = g; $("shT").textContent = tr("Share “{title}”", { title }); $("shLink").value = url; $("shMsg").textContent = ""; $("shQR").innerHTML = ""; $("mShare").classList.add("on"); setTimeout(() => $("shCopy").focus(), 30);
+    try { const qr = (await loadQR())(0, "M"); qr.addData(url); qr.make(); const im = new Image(); im.alt = tr("QR code: scan it to play on a phone"); im.src = qr.createDataURL(5, 8); $("shQR").appendChild(im); } catch (e) { $("shQR").textContent = ""; }
+  }
+  const closeShare = () => { $("mShare").classList.remove("on"); shareG = null; };
+  $("shCopy").onclick = async () => { const v = $("shLink").value; try { await navigator.clipboard.writeText(v); } catch (e) { $("shLink").select(); try { document.execCommand("copy"); } catch (e2) { } } $("shMsg").textContent = tr("Link copied. Paste it anywhere to share the game."); };
+  $("shLink").onfocus = () => $("shLink").select();
+  $("shDone").onclick = closeShare; $("mShare").onclick = (e) => { if (e.target === $("mShare")) closeShare(); };
+  $("shSave").onclick = () => { if (shareG) saveGame(shareG); };
+  // Save the game: its one file, which plays in any browser, even without the internet
+  async function saveGame(g) {
+    const html = await fetchPkgHtml(g.id).catch(() => null); if (!html) { note(tr("Couldn't get that game. Check the connection and try again.")); return; }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([html], { type: "text/html" })); a.download = fileName(g); document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  }
+  // Remix: StoryStitcher opens in a new tab with the game's project, as a new game of the remixing team's own
+  async function remixGame(g) {
+    const html = await fetchPkgHtml(g.id).catch(() => null); if (!html) { note(tr("Couldn't get that game. Check the connection and try again.")); return; }
+    const project = projectFromHTML(html);
+    if (!project) { note(tr("This game was made before remixing was possible, so it can't be remixed. Games sent from now on can be.")); return; }
+    try { localStorage.setItem("tb_remix", JSON.stringify({ project, from: { title: g.title || "", team: g.team || "", id: g.id } })); } catch (e) { note(tr("This game is too big to remix on this computer.")); return; }
+    window.open(window.TBDev ? "dev/#remix" : "index.html#remix", "_blank");
+  }
+  function note(msg) { $("noteMsg").textContent = msg; $("mNote").classList.add("on"); setTimeout(() => $("noteOk").focus(), 30); }
+  $("noteOk").onclick = () => $("mNote").classList.remove("on");
+  $("fullShare").onclick = () => { if (fullG) shareGame(fullG); };
+  $("fullRemix").onclick = () => { if (fullG) remixGame(fullG); };
+  // A shared link (…#play=id) opens that game once the Village knows its games
+  let wantPlay = (/#play=([^&]+)/.exec(location.hash) || [])[1]; wantPlay = wantPlay && decodeURIComponent(wantPlay);
+  function openWanted(final) {
+    if (!wantPlay) return; const g = [...games.values()].find((x) => x.id === wantPlay);
+    if (g && !g.held) { wantPlay = null; openFull(g); } else if (final) { wantPlay = null; note(tr("That game isn't in the Village right now. It may be waiting to be checked, or it was taken out.")); }
+  }
   function closeFull() { if (!full) return; full.stop(); full = null; fullG = null; $("full").classList.remove("on"); for (const x of games.values()) if (x.engine) x.engine.pause(false); }
   $("fullBack").onclick = closeFull;
   $("fullRemove").onclick = () => { if (fullG) askRemove(fullG); };
-  addEventListener("keydown", (e) => { if (e.key === "Escape") { if ($("mRen").classList.contains("on")) closeRename(); else if ($("mAdmin").classList.contains("on")) closeAdmin(); else if ($("mWs").classList.contains("on")) closeWs(); else if ($("mDel").classList.contains("on")) closeRemove(); else if (full) closeFull(); else $("mRev").classList.remove("on"); } });
+  addEventListener("keydown", (e) => { if (e.key === "Escape") { if ($("mNote").classList.contains("on")) $("mNote").classList.remove("on"); else if ($("mShare").classList.contains("on")) closeShare(); else if ($("mRen").classList.contains("on")) closeRename(); else if ($("mAdmin").classList.contains("on")) closeAdmin(); else if ($("mWs").classList.contains("on")) closeWs(); else if ($("mDel").classList.contains("on")) closeRemove(); else if (full) closeFull(); else $("mRev").classList.remove("on"); } });
   // ---------- admin view: the facilitator tools, behind the PIN ----------
   let admin = false; try { admin = sessionStorage.getItem("tbv_admin") === "1" && !!pinMem; } catch (e) { }
   function setAdmin(on) {
