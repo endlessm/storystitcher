@@ -43,7 +43,7 @@ header .ico:hover{background:var(--sw-butter)}header .ico:disabled{opacity:.4}
 #bPlay{background:var(--sw-green);border:0;color:#fff;text-shadow:0 1px 1px rgba(0,0,0,.25);font:600 19px Fredoka;border-radius:12px;padding:0 22px;height:44px;box-shadow:0 3px 0 var(--sw-green-dk)}
 #bPlay:hover{filter:brightness(1.05)}#bPlay.stop{background:#fff;color:var(--ink);text-shadow:none;border:2px solid var(--line);box-shadow:none}
 #bSend{background:var(--sw-blue-dk);border:0;color:#fff;font:600 17px Fredoka;border-radius:12px;padding:0 18px;height:44px;box-shadow:0 3px 0 #1e2a36}
-#bSend:hover{filter:brightness(1.08)}
+#bSend:hover{filter:brightness(1.08)}#bSend .plus{font:700 24px/1 Fredoka;margin-right:6px;position:relative;top:1px}
 #saveState{font-size:12px;opacity:.85;white-space:nowrap}
 header .adm{height:42px;padding:0 12px;border-radius:10px;border:2px solid var(--line);background:#fff;color:var(--ink);font:600 15px Fredoka}
 header .adm:hover{background:var(--sw-butter)}header .adm.on{background:#bb455c;border-color:#bb455c;color:#fff}
@@ -250,7 +250,6 @@ hr{border:0;border-top:2px solid var(--line);margin:2px 0}
   .left .drawerbar,.toolbar .lToggle{display:flex}
   #tip{display:none}
   header h1{display:none}
-  #bSend .long{display:none}
 }
 @media (max-width:560px){#teamChip{display:none}#bUndo,#bRedo{display:none}}
 html[lang=es] .roles{grid-template-columns:repeat(3,1fr)} /* the Spanish role names are longer */
@@ -268,7 +267,7 @@ html[lang=es] .roles{grid-template-columns:repeat(3,1fr)} /* the Spanish role na
   <span id="saveState"></span>
   <button class="ico" id="bUndo" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button><button class="ico" id="bRedo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button>
   <button id="bPlay" title="Play your game (P)">▶ Play</button>
-  <button id="bSend" title="Send your game to the village">Send<span class="long"> to Gallery</span></button>
+  <button id="bSend" title="Publish your game to the village"><span class="plus" aria-hidden="true">+</span>Publish</button>
   <span class="langsw" data-lang-toggle></span>
   <button id="bAdmin" class="adm" title="Facilitator settings (needs the admin PIN)">Admin</button>
   <button class="ico" id="bMenu" title="More" aria-label="More">⋯</button>
@@ -415,8 +414,8 @@ html[lang=es] .roles{grid-template-columns:repeat(3,1fr)} /* the Spanish role na
   <div class="row"><button class="btn primary" id="hClose">Got it</button></div>
 </div></div>
 <div class="toast" id="toast"></div>
-<script src="config.js?v=20261212y"></script>
-<script src="i18n.js?v=20261212y"></script><script src="i18n_es.js?v=20261212y"></script>
-<script src="gen.js?v=20261212y"></script><script src="render.js?v=20261212y"></script><script src="export.js?v=20261212y"></script><script src="godot.js?v=20261212y"></script><script src="assets.js?v=20261212y"></script><script src="library.js?v=20261212y"></script><script src="makers.js?v=20261212y"></script><script src="play.js?v=20261212y"></script><script src="pack.js?v=20261212y"></script><script src="app.js?v=20261212y"></script><script src="admin.js?v=20261212y"></script><script src="tips.js?v=20261212y"></script><script src="views.js?v=20261212y"></script>
+<script src="config.js?v=20261212z"></script>
+<script src="i18n.js?v=20261212z"></script><script src="i18n_es.js?v=20261212z"></script>
+<script src="gen.js?v=20261212z"></script><script src="render.js?v=20261212z"></script><script src="export.js?v=20261212z"></script><script src="godot.js?v=20261212z"></script><script src="assets.js?v=20261212z"></script><script src="library.js?v=20261212z"></script><script src="makers.js?v=20261212z"></script><script src="play.js?v=20261212z"></script><script src="pack.js?v=20261212z"></script><script src="app.js?v=20261212z"></script><script src="admin.js?v=20261212z"></script><script src="tips.js?v=20261212z"></script><script src="views.js?v=20261212z"></script>
 </body>
 </html>
